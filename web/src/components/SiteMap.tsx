@@ -1,0 +1,218 @@
+import {
+  BoundingSphere,
+  Cartesian2,
+  Cartesian3,
+  Cartographic,
+  Color,
+  Entity as CesiumEntity,
+  HeadingPitchRange,
+  Ion,
+  LabelStyle,
+  Math as CesiumMath,
+  ScreenSpaceEventType,
+  VerticalOrigin,
+} from "cesium";
+import { memo, useEffect } from "react";
+import {
+  Entity,
+  EllipseGraphics,
+  LabelGraphics,
+  ModelGraphics,
+  PointGraphics,
+  ScreenSpaceEvent,
+  ScreenSpaceEventHandler,
+  useCesium,
+  Viewer,
+} from "resium";
+import type { GeoPoint, Site } from "../api/sites";
+import { COLORS, FOCUS_VIEW, INITIAL_VIEW, MODEL, NEARBY_RADIUS } from "../config/map";
+
+const ION_TOKEN = import.meta.env.VITE_CESIUM_ION_TOKEN?.trim() ?? "";
+// 비어 있어도 대입한다. 그러지 않으면 Cesium에 들어 있는 데모용 토큰이 쓰인다.
+Ion.defaultAccessToken = ION_TOKEN;
+
+// Cesium 객체는 컴포넌트 밖에서 한 번만 만든다.
+// 왜: 렌더링할 때마다 새 객체를 넘기면 Resium이 값이 바뀐 줄 알고 다시 그린다.
+const MARKER_COLOR = Color.fromCssColorString(COLORS.marker);
+const SELECTED_COLOR = Color.fromCssColorString(COLORS.selectedMarker);
+const SEARCH_COLOR = Color.fromCssColorString(COLORS.searchArea);
+const SEARCH_FILL = SEARCH_COLOR.withAlpha(0.2);
+const GLOBE_COLOR = Color.fromCssColorString(COLORS.globe);
+const LABEL_OFFSET = new Cartesian2(0, -14);
+
+type Props = {
+  sites: Site[];
+  selectedSite: Site | null;
+  searchPoint: GeoPoint | null;
+  onSelectSite: (site: Site) => void;
+  onSearchAround: (point: GeoPoint) => void;
+};
+
+export function SiteMap(props: Props) {
+  const { sites, selectedSite, searchPoint } = props;
+
+  return (
+    <>
+      <Viewer
+        style={{ position: "absolute", inset: 0 }}
+        // 토큰이 없으면 ion 배경 지도를 요청하지 않는다(요청해도 401 에러만 난다).
+        baseLayer={ION_TOKEN ? undefined : false}
+        // 쓰지 않는 Cesium 기본 UI를 끈다. 정보 표시는 오른쪽 패널이 맡는다.
+        animation={false}
+        timeline={false}
+        baseLayerPicker={false}
+        geocoder={false}
+        homeButton={false}
+        sceneModePicker={false}
+        navigationHelpButton={false}
+        fullscreenButton={false}
+        infoBox={false}
+        selectionIndicator={false}
+      >
+        <CameraController selectedSite={selectedSite} />
+        <ClickHandler {...props} />
+        {sites.map((site) => (
+          <SiteMarker key={site.id} site={site} selected={site.id === selectedSite?.id} />
+        ))}
+        {searchPoint && <SearchArea point={searchPoint} />}
+      </Viewer>
+
+      {!ION_TOKEN && (
+        <p className="absolute top-3 left-3 rounded bg-amber-950/90 px-3 py-2 text-sm text-amber-200">
+          Cesium ion 토큰이 없어 배경 지도를 표시하지 않습니다. web/.env의 VITE_CESIUM_ION_TOKEN을
+          설정하고 개발 서버를 다시 시작하세요.
+        </p>
+      )}
+    </>
+  );
+}
+
+// React 상태(선택된 시설물)를 Cesium 카메라 이동으로 바꿔 준다.
+function CameraController({ selectedSite }: { selectedSite: Site | null }) {
+  const { viewer } = useCesium();
+
+  useEffect(() => {
+    if (!viewer) return;
+    viewer.scene.globe.baseColor = GLOBE_COLOR;
+    viewer.camera.setView({
+      destination: Cartesian3.fromDegrees(
+        INITIAL_VIEW.longitude,
+        INITIAL_VIEW.latitude,
+        INITIAL_VIEW.height,
+      ),
+      orientation: { heading: 0, pitch: CesiumMath.toRadians(INITIAL_VIEW.pitch), roll: 0 },
+    });
+  }, [viewer]);
+
+  useEffect(() => {
+    if (!viewer || !selectedSite) return;
+    // camera.flyTo는 "카메라가 있을 곳"을 받아서, 좌표를 그대로 넣으면 시설물이 화면 중앙에 오지 않는다.
+    // flyToBoundingSphere는 "바라볼 대상"과 거리·각도를 받으므로 이 경우에 맞다.
+    const target = Cartesian3.fromDegrees(selectedSite.longitude, selectedSite.latitude);
+    viewer.camera.flyToBoundingSphere(new BoundingSphere(target, 0), {
+      offset: new HeadingPitchRange(0, CesiumMath.toRadians(FOCUS_VIEW.pitch), FOCUS_VIEW.range),
+      duration: FOCUS_VIEW.duration,
+    });
+  }, [viewer, selectedSite]);
+
+  return null;
+}
+
+function ClickHandler({ sites, onSelectSite, onSearchAround }: Props) {
+  const { viewer } = useCesium();
+
+  function handleClick(event: { position: Cartesian2 } | object) {
+    if (!viewer || !("position" in event)) return;
+
+    // 1) 클릭한 곳에 시설물(마커·이름표·모델)이 있으면 선택한다.
+    // pick은 맨 위 하나만 주므로 drillPick으로 겹친 것을 모두 받는다. 반경 원이 마커를 가려도 찾을 수 있다.
+    for (const picked of viewer.scene.drillPick(event.position)) {
+      const entityId = picked.id instanceof CesiumEntity ? picked.id.id : null;
+      const site = sites.find((s) => s.id === entityId);
+      if (site) {
+        onSelectSite(site);
+        return;
+      }
+    }
+
+    // 2) 없으면 화면 좌표를 지구 표면의 위도·경도로 바꿔 주변을 조회한다.
+    const position = viewer.camera.pickEllipsoid(event.position);
+    if (!position) return; // 하늘을 클릭한 경우
+    const { latitude, longitude } = Cartographic.fromCartesian(position); // 라디안
+    onSearchAround({
+      latitude: CesiumMath.toDegrees(latitude),
+      longitude: CesiumMath.toDegrees(longitude),
+    });
+  }
+
+  return (
+    <>
+      <ScreenSpaceEventHandler>
+        <ScreenSpaceEvent type={ScreenSpaceEventType.LEFT_CLICK} action={handleClick} />
+      </ScreenSpaceEventHandler>
+      {/* Cesium 기본 동작인 "더블클릭하면 카메라를 대상에 고정"을 끈다(action이 없으면 제거된다). */}
+      <ScreenSpaceEventHandler useDefault>
+        <ScreenSpaceEvent type={ScreenSpaceEventType.LEFT_DOUBLE_CLICK} />
+      </ScreenSpaceEventHandler>
+    </>
+  );
+}
+
+// memo: 다른 시설물을 선택했을 때 관계없는 마커까지 다시 그리지 않게 한다.
+const SiteMarker = memo(function SiteMarker({ site, selected }: { site: Site; selected: boolean }) {
+  return (
+    // Entity의 id를 사이트 id와 같게 둔다. 클릭했을 때 어떤 시설물인지 찾는 데 쓴다.
+    <Entity
+      id={site.id}
+      name={site.name}
+      position={Cartesian3.fromDegrees(site.longitude, site.latitude)}
+    >
+      <PointGraphics
+        pixelSize={selected ? 18 : 13}
+        color={selected ? SELECTED_COLOR : MARKER_COLOR}
+        outlineColor={Color.WHITE}
+        outlineWidth={2}
+        disableDepthTestDistance={Number.POSITIVE_INFINITY} // 지형이나 모델에 가려지지 않게 한다.
+      />
+      <LabelGraphics
+        text={site.name}
+        font="600 15px sans-serif"
+        style={LabelStyle.FILL_AND_OUTLINE}
+        fillColor={Color.WHITE}
+        outlineColor={Color.BLACK}
+        outlineWidth={4}
+        verticalOrigin={VerticalOrigin.BOTTOM}
+        pixelOffset={LABEL_OFFSET}
+        disableDepthTestDistance={Number.POSITIVE_INFINITY}
+      />
+      {site.model_url && (
+        <ModelGraphics
+          uri={site.model_url}
+          scale={MODEL.scale}
+          minimumPixelSize={MODEL.minimumPixelSize}
+        />
+      )}
+    </Entity>
+  );
+});
+
+function SearchArea({ point }: { point: GeoPoint }) {
+  return (
+    <Entity position={Cartesian3.fromDegrees(point.longitude, point.latitude)}>
+      <PointGraphics
+        pixelSize={8}
+        color={SEARCH_COLOR}
+        disableDepthTestDistance={Number.POSITIVE_INFINITY}
+      />
+      {/* 긴 반지름과 짧은 반지름이 같은 타원 = 원. 단위는 미터라서 nearby의 radius와 같은 값을 쓴다. */}
+      <EllipseGraphics
+        semiMajorAxis={NEARBY_RADIUS}
+        semiMinorAxis={NEARBY_RADIUS}
+        height={0} // 높이를 정해야 테두리(outline)가 그려진다.
+        material={SEARCH_FILL}
+        outline
+        outlineColor={SEARCH_COLOR}
+      />
+    </Entity>
+  );
+}
