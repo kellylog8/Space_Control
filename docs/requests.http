@@ -1,0 +1,36 @@
+# VS Code "REST Client" 확장(humao.rest-client)용 API 테스트 파일.
+# DB와 서버를 켠 뒤, 각 요청 위에 보이는 "Send Request"를 클릭한다.
+# 응답 형식은 docs/api.md를 따른다.
+
+# server/.env의 PORT를 바꿨다면 여기도 바꾼다.
+@baseUrl = http://localhost:3000/api
+
+### 서버와 DB 상태 확인 → 200 (DB가 꺼져 있으면 503)
+GET {{baseUrl}}/health
+
+### 사이트 목록 (이름순) → 200
+GET {{baseUrl}}/sites
+
+### 사이트 1개 상세 → 200
+GET {{baseUrl}}/sites/banpo-bridge
+
+### 속성 일부가 확인되지 않은 사이트 → 200, completed_year와 width_m이 null
+GET {{baseUrl}}/sites/hangang-bridge
+
+### 사이트 전체를 GeoJSON으로 → 200, FeatureCollection (좌표는 [경도, 위도])
+GET {{baseUrl}}/sites.geojson
+
+### 없는 사이트 → 404 site_not_found
+GET {{baseUrl}}/sites/no-such-site
+
+### 반포대교 기준 5km 안의 사이트 (가까운 순) → 200, 반포대교·한강대교·성수대교
+GET {{baseUrl}}/sites/nearby?lat=37.5154&lon=126.9959&radius=5000
+
+### 반경 안에 사이트가 없음 (부산) → 200, 빈 배열
+GET {{baseUrl}}/sites/nearby?lat=35.1796&lon=129.0756&radius=1000
+
+### radius 누락 → 400 invalid_query
+GET {{baseUrl}}/sites/nearby?lat=37.5154&lon=126.9959
+
+### 위도 범위 초과 → 400 invalid_query
+GET {{baseUrl}}/sites/nearby?lat=100&lon=126.9959&radius=5000

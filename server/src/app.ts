@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
 import { createHealthRouter } from "./routes/health.js";
 import { createSitesRouter } from "./routes/sites.js";
+import { createSitesGeojsonRouter } from "./routes/sitesGeojson.js";
 
 // 앱 "생성"과 포트 "열기"(index.ts)를 분리한다.
 // 왜: 테스트에서 실제 포트를 열지 않고 createApp()을 supertest에 바로 넘길 수 있다.
@@ -13,6 +14,7 @@ export function createApp(pool: Pool) {
 
   app.use("/api/health", createHealthRouter(pool));
   app.use("/api/sites", createSitesRouter(pool));
+  app.use("/api/sites.geojson", createSitesGeojsonRouter(pool));
 
   // 어떤 라우트에도 걸리지 않은 요청 → api.md의 에러 형식으로 404
   app.use((req, res) => {

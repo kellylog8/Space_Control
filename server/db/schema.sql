@@ -12,5 +12,15 @@ CREATE TABLE IF NOT EXISTS sites (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- 교량 속성. 공개 자료로 확인하지 못한 값은 NULL로 둔다(0이나 빈 문자열로 채우지 않는다).
+-- CREATE TABLE IF NOT EXISTS는 이미 있는 테이블을 바꾸지 않으므로, 기존 DB에도 컬럼이 생기게 ALTER로 추가한다.
+ALTER TABLE sites
+  ADD COLUMN IF NOT EXISTS completed_year integer CHECK (completed_year > 0),
+  -- numeric은 pg 라이브러리가 문자열로 돌려주므로, JSON에서 숫자로 나오도록 double precision을 쓴다.
+  ADD COLUMN IF NOT EXISTS length_m       double precision CHECK (length_m > 0),
+  ADD COLUMN IF NOT EXISTS width_m        double precision CHECK (width_m > 0),
+  ADD COLUMN IF NOT EXISTS bridge_type    text,
+  ADD COLUMN IF NOT EXISTS manager        text;
+
 -- 공간 인덱스. ST_DWithin이 모든 행의 거리를 계산하지 않고 후보만 먼저 추리게 해 준다.
 CREATE INDEX IF NOT EXISTS sites_geom_idx ON sites USING GIST (geom);

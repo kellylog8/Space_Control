@@ -49,9 +49,22 @@ describe("GET /api/sites/:id", () => {
       category: "bridge",
       latitude: expect.any(Number),
       longitude: expect.any(Number),
+      completed_year: 1982,
+      length_m: 1490,
+      width_m: 25,
+      bridge_type: "강상자형교",
+      manager: "서울특별시 교량안전과",
       model_url: "/models/bridge.optimized.glb",
       created_at: expect.any(String),
     });
+  });
+
+  it("확인하지 못한 속성은 null로 돌려준다", async () => {
+    const res = await request(app).get("/api/sites/hangang-bridge");
+
+    expect(res.body.completed_year).toBeNull();
+    expect(res.body.width_m).toBeNull();
+    expect(res.body.length_m).toBe(840.9); // 문자열이 아니라 숫자여야 한다.
   });
 
   it("없는 id면 404를 돌려준다", async () => {
@@ -65,6 +78,61 @@ describe("GET /api/sites/:id", () => {
     const res = await request(app).get(`/api/sites/${encodeURIComponent("' OR '1'='1")}`);
 
     expect(res.status).toBe(404);
+  });
+});
+
+describe("GET /api/sites.geojson", () => {
+  it("FeatureCollection을 GeoJSON 미디어 타입으로 돌려준다", async () => {
+    const res = await request(app).get("/api/sites.geojson");
+
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/^application\/geo\+json/);
+    expect(res.body.type).toBe("FeatureCollection");
+    expect(res.body.features).toHaveLength(6);
+  });
+
+  it("좌표는 [경도, 위도] 순서이고 속성은 properties에 들어 있다", async () => {
+    const res = await request(app).get("/api/sites.geojson");
+    const banpo = res.body.features.find((f: { id: string }) => f.id === "banpo-bridge");
+
+    expect(banpo).toEqual({
+      type: "Feature",
+      id: "banpo-bridge",
+      geometry: { type: "Point", coordinates: [126.9959, 37.5154] },
+      properties: {
+        name: "반포대교",
+        category: "bridge",
+        completed_year: 1982,
+        length_m: 1490,
+        width_m: 25,
+        bridge_type: "강상자형교",
+        manager: "서울특별시 교량안전과",
+        model_url: "/models/bridge.optimized.glb",
+      },
+    });
+  });
+
+  it("확인하지 못한 속성은 키를 빼지 않고 null로 둔다", async () => {
+    const res = await request(app).get("/api/sites.geojson");
+    const olympic = res.body.features.find((f: { id: string }) => f.id === "olympic-bridge");
+
+    expect(olympic.properties).toHaveProperty("length_m", null);
+  });
+
+  it("사이트가 없으면 빈 features 배열을 돌려준다", async () => {
+    // 트랜잭션 안에서만 지우고 되돌려서 다른 테스트에 영향을 주지 않는다.
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("DELETE FROM sites");
+      const emptyApp = createApp(client as unknown as typeof pool);
+      const res = await request(emptyApp).get("/api/sites.geojson");
+
+      expect(res.body).toEqual({ type: "FeatureCollection", features: [] });
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
   });
 });
 

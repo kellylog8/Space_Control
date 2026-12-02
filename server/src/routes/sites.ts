@@ -8,6 +8,7 @@ const SITE_COLUMNS = `
   id, name, category,
   ST_Y(geom::geometry) AS latitude,
   ST_X(geom::geometry) AS longitude,
+  completed_year, length_m, width_m, bridge_type, manager,
   model_url, created_at`;
 
 // 쿼리스트링은 항상 문자열로 온다. 빈 값("")은 Number("")가 0이 되어 통과해 버리므로 먼저 막는다.

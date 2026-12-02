@@ -7,8 +7,9 @@ DB는 PostgreSQL + PostGIS(`postgis/postgis` 이미지, `docker-compose.yml`로 
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/api/sites` | 공간(사이트) 목록: id, 이름, 종류, 위도, 경도, 3D 모델 경로 |
+| GET | `/api/sites` | 공간(사이트) 목록: id, 이름, 종류, 위도, 경도, 교량 속성, 3D 모델 경로 |
 | GET | `/api/sites/:id` | 사이트 1개 상세 |
+| GET | `/api/sites.geojson` | 사이트 전체를 GeoJSON `FeatureCollection`으로 조회. PostGIS `ST_AsGeoJSON` 사용 |
 | GET | `/api/sites/nearby?lat=&lon=&radius=` | 지점 기준 반경(m) 안의 사이트를 가까운 순으로 조회. PostGIS `ST_DWithin`·`ST_Distance` 사용, 거리(m) 포함 |
 | GET | `/api/presets` | 저장된 프리셋 목록 |
 | POST | `/api/presets` | 현재 상태를 이름을 붙여 프리셋으로 저장 |
@@ -39,12 +40,45 @@ DB는 PostgreSQL + PostGIS(`postgis/postgis` 이미지, `docker-compose.yml`로 
   "category": "bridge",
   "latitude": 37.5154,
   "longitude": 126.9959,
+  "completed_year": 1982,      // 준공연도
+  "length_m": 1490,            // 총길이(m)
+  "width_m": 25,               // 폭(m)
+  "bridge_type": "강상자형교", // 교량 형식
+  "manager": "서울특별시 교량안전과", // 관리기관
   "model_url": "/models/bridge.optimized.glb", // glTF 경로, 없으면 null
   "created_at": "2026-12-02T00:00:00.000Z"
 }
 ```
 
+- 교량 속성 5개(`completed_year` ~ `manager`)는 공개 자료로 확인하지 못했으면 `null`이다. 출처는 [credits.md](credits.md)에 있다.
 - 없는 id: 404 `site_not_found`
+
+### `GET /api/sites.geojson` 응답
+
+GIS 표준 형식인 GeoJSON(RFC 7946)이며, `Content-Type`은 `application/geo+json`이다. 이름순으로 정렬한다.
+
+```jsonc
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "banpo-bridge",
+      "geometry": { "type": "Point", "coordinates": [126.9959, 37.5154] }, // [경도, 위도] 순서
+      "properties": {
+        "name": "반포대교",
+        "category": "bridge",
+        "completed_year": 1982,
+        "length_m": 1490,
+        "width_m": 25,
+        "bridge_type": "강상자형교",
+        "manager": "서울특별시 교량안전과",
+        "model_url": "/models/bridge.optimized.glb"
+      }
+    }
+  ]
+}
+```
 
 ### `GET /api/sites/nearby` 응답
 
@@ -55,7 +89,7 @@ DB는 PostgreSQL + PostGIS(`postgis/postgis` 이미지, `docker-compose.yml`로 
 
 ## 데이터 (초안, 구현 시 Claude Code가 설계 이유와 함께 확정)
 
-- `sites`: id, name, category, geom(`geography(Point, 4326)`), model_url(glTF 경로, 없으면 null), created_at
+- `sites`: id, name, category, geom(`geography(Point, 4326)`), completed_year, length_m, width_m, bridge_type, manager(확인하지 못하면 null), model_url(glTF 경로, 없으면 null), created_at
   - 위도·경도는 응답할 때 `ST_Y`·`ST_X`로 꺼내서 `latitude`, `longitude`로 돌려준다.
   - geom에는 공간 인덱스(GIST)를 만든다.
   - 초기 데이터는 `server/db/seed.sql`로 넣는다 (실제 지명 기반 예시 사이트 5~8개).

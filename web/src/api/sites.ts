@@ -8,6 +8,12 @@ export type Site = {
   category: string;
   latitude: number;
   longitude: number;
+  // 공개 자료로 확인하지 못한 값은 null이다.
+  completed_year: number | null;
+  length_m: number | null;
+  width_m: number | null;
+  bridge_type: string | null;
+  manager: string | null;
   model_url: string | null;
   created_at: string;
 };

@@ -64,6 +64,11 @@ export function SidePanel(props: Props) {
             <Field label="종류">
               {CATEGORY_LABELS[selectedSite.category] ?? selectedSite.category}
             </Field>
+            <Field label="준공연도">{formatValue(selectedSite.completed_year, "년")}</Field>
+            <Field label="총길이">{formatValue(selectedSite.length_m?.toLocaleString(), "m")}</Field>
+            <Field label="폭">{formatValue(selectedSite.width_m?.toLocaleString(), "m")}</Field>
+            <Field label="교량 형식">{formatValue(selectedSite.bridge_type)}</Field>
+            <Field label="관리기관">{formatValue(selectedSite.manager)}</Field>
             <Field label="위도">{selectedSite.latitude.toFixed(5)}</Field>
             <Field label="경도">{selectedSite.longitude.toFixed(5)}</Field>
             <Field label="3D 모델">{selectedSite.model_url ?? "없음"}</Field>
@@ -141,6 +146,11 @@ function ErrorMessage({ message }: { message: string }) {
       {message}
     </p>
   );
+}
+
+// 확인하지 못한 값(null)을 빈칸이나 0으로 보이지 않게 한다.
+function formatValue(value: string | number | null | undefined, unit = "") {
+  return value == null ? <span className="text-slate-500">정보 없음</span> : `${value}${unit}`;
 }
 
 function formatDistance(meters: number) {
