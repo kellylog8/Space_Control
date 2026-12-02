@@ -49,7 +49,7 @@ describe("GET /api/sites/:id", () => {
       category: "bridge",
       latitude: expect.any(Number),
       longitude: expect.any(Number),
-      model_url: null,
+      model_url: "/models/bridge.optimized.glb",
       created_at: expect.any(String),
     });
   });

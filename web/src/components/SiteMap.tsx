@@ -6,10 +6,12 @@ import {
   Color,
   Entity as CesiumEntity,
   HeadingPitchRange,
+  HeadingPitchRoll,
   Ion,
   LabelStyle,
   Math as CesiumMath,
   ScreenSpaceEventType,
+  Transforms,
   VerticalOrigin,
 } from "cesium";
 import { memo, useEffect } from "react";
@@ -25,7 +27,15 @@ import {
   Viewer,
 } from "resium";
 import type { GeoPoint, Site } from "../api/sites";
-import { COLORS, FOCUS_VIEW, INITIAL_VIEW, MODEL, NEARBY_RADIUS } from "../config/map";
+import {
+  COLORS,
+  DEFAULT_MODEL_PLACEMENT,
+  FOCUS_VIEW,
+  INITIAL_VIEW,
+  MODEL_MINIMUM_PIXEL_SIZE,
+  MODEL_PLACEMENTS,
+  NEARBY_RADIUS,
+} from "../config/map";
 
 const ION_TOKEN = import.meta.env.VITE_CESIUM_ION_TOKEN?.trim() ?? "";
 // 비어 있어도 대입한다. 그러지 않으면 Cesium에 들어 있는 데모용 토큰이 쓰인다.
@@ -160,12 +170,26 @@ function ClickHandler({ sites, onSelectSite, onSearchAround }: Props) {
 
 // memo: 다른 시설물을 선택했을 때 관계없는 마커까지 다시 그리지 않게 한다.
 const SiteMarker = memo(function SiteMarker({ site, selected }: { site: Site; selected: boolean }) {
+  const placement = MODEL_PLACEMENTS[site.id] ?? DEFAULT_MODEL_PLACEMENT;
+  const position = Cartesian3.fromDegrees(
+    site.longitude,
+    site.latitude,
+    site.model_url ? placement.height : 0,
+  );
+  // Cesium의 좌표축은 지구 중심 기준이라, 회전값을 그대로 쓰면 다리가 땅에 비스듬히 놓인다.
+  // 이 함수는 그 지점의 동서남북을 기준으로 한 회전으로 바꿔 준다.
+  const orientation = Transforms.headingPitchRollQuaternion(
+    position,
+    new HeadingPitchRoll(CesiumMath.toRadians(placement.heading), 0, 0),
+  );
+
   return (
     // Entity의 id를 사이트 id와 같게 둔다. 클릭했을 때 어떤 시설물인지 찾는 데 쓴다.
     <Entity
       id={site.id}
       name={site.name}
-      position={Cartesian3.fromDegrees(site.longitude, site.latitude)}
+      position={position}
+      orientation={orientation}
     >
       <PointGraphics
         pixelSize={selected ? 18 : 13}
@@ -188,8 +212,8 @@ const SiteMarker = memo(function SiteMarker({ site, selected }: { site: Site; se
       {site.model_url && (
         <ModelGraphics
           uri={site.model_url}
-          scale={MODEL.scale}
-          minimumPixelSize={MODEL.minimumPixelSize}
+          scale={placement.scale}
+          minimumPixelSize={MODEL_MINIMUM_PIXEL_SIZE}
         />
       )}
     </Entity>

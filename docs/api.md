@@ -39,7 +39,7 @@ DB는 PostgreSQL + PostGIS(`postgis/postgis` 이미지, `docker-compose.yml`로 
   "category": "bridge",
   "latitude": 37.5154,
   "longitude": 126.9959,
-  "model_url": null,           // glTF 경로, 없으면 null
+  "model_url": "/models/bridge.optimized.glb", // glTF 경로, 없으면 null
   "created_at": "2026-12-02T00:00:00.000Z"
 }
 ```

@@ -24,7 +24,20 @@ export const COLORS = {
   globe: "#1e293b", // 배경 지도가 없을 때의 지구 색
 };
 
-export const MODEL = {
-  scale: 1,
-  minimumPixelSize: 64, // 멀리서도 최소 이 크기(px)로 보이게 한다.
+export const MODEL_MINIMUM_PIXEL_SIZE = 64; // 멀리서도 모델이 최소 이 크기(px)로 보이게 한다.
+
+export type ModelPlacement = {
+  heading: number; // 회전 각도(도). 위에서 볼 때 시계 방향으로 돈다.
+  scale: number; // 크기 배율. 1이면 모델 원래 크기
+  height: number; // 지표면에서 띄우는 높이(m)
+};
+
+// 아래 목록에 없는 사이트의 모델에 쓰는 값
+export const DEFAULT_MODEL_PLACEMENT: ModelPlacement = { heading: 0, scale: 1, height: 0 };
+
+// 사이트 id별 모델 배치. 다리마다 방향과 길이가 달라서 따로 둔다.
+export const MODEL_PLACEMENTS: Record<string, ModelPlacement> = {
+  // bridge.optimized.glb는 길이가 83m이고, heading 0일 때 남북으로 놓인다.
+  // 위성 지도에서 잰 값: 실제 다리는 북쪽 끝이 서쪽으로 약 21.5도 기울었고, 강변도로 사이가 약 1,160m(83 x 14)다.
+  "banpo-bridge": { heading: -21.5, scale: 14, height: 0 },
 };
