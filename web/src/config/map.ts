@@ -1,5 +1,16 @@
 // 지도에서 직접 조정할 값은 모두 여기에 둔다.
 
+// 값이 비어 있으면 ion 자료(배경 지도, 지형, 건물)를 쓰지 않는다. 값은 web/.env에서만 읽는다.
+export const ION_TOKEN: string = import.meta.env.VITE_CESIUM_ION_TOKEN?.trim() ?? "";
+
+export type LayerState = { terrain: boolean; buildings: boolean };
+
+// 처음 열었을 때 켤 레이어. 오른쪽 패널의 토글로 바꿀 수 있다.
+export const DEFAULT_LAYERS: LayerState = {
+  terrain: true, // Cesium World Terrain
+  buildings: true, // Cesium OSM Buildings
+};
+
 // 처음 화면: 한강 교량 6개가 한눈에 들어오는 위치
 export const INITIAL_VIEW = {
   longitude: 127.02,
@@ -29,7 +40,7 @@ export const MODEL_MINIMUM_PIXEL_SIZE = 64; // 멀리서도 모델이 최소 이
 export type ModelPlacement = {
   heading: number; // 회전 각도(도). 위에서 볼 때 시계 방향으로 돈다.
   scale: number; // 크기 배율. 1이면 모델 원래 크기
-  height: number; // 지표면에서 띄우는 높이(m)
+  height: number; // 그 지점의 지형에서 띄우는 높이(m). 음수면 내려간다.
 };
 
 // 아래 목록에 없는 사이트의 모델에 쓰는 값

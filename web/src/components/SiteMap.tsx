@@ -3,13 +3,16 @@ import {
   Cartesian2,
   Cartesian3,
   Cartographic,
+  Cesium3DTileFeature,
   Color,
   Entity as CesiumEntity,
   HeadingPitchRange,
   HeadingPitchRoll,
+  HeightReference,
   Ion,
   LabelStyle,
   Math as CesiumMath,
+  Matrix4,
   ScreenSpaceEventType,
   Transforms,
   VerticalOrigin,
@@ -21,6 +24,7 @@ import {
   LabelGraphics,
   ModelGraphics,
   PointGraphics,
+  PolylineGraphics,
   ScreenSpaceEvent,
   ScreenSpaceEventHandler,
   useCesium,
@@ -32,12 +36,14 @@ import {
   DEFAULT_MODEL_PLACEMENT,
   FOCUS_VIEW,
   INITIAL_VIEW,
+  ION_TOKEN,
+  type LayerState,
   MODEL_MINIMUM_PIXEL_SIZE,
   MODEL_PLACEMENTS,
   NEARBY_RADIUS,
 } from "../config/map";
+import { MapLayers } from "./MapLayers";
 
-const ION_TOKEN = import.meta.env.VITE_CESIUM_ION_TOKEN?.trim() ?? "";
 // 비어 있어도 대입한다. 그러지 않으면 Cesium에 들어 있는 데모용 토큰이 쓰인다.
 Ion.defaultAccessToken = ION_TOKEN;
 
@@ -56,6 +62,8 @@ type Props = {
   searchPoint: GeoPoint | null;
   onSelectSite: (site: Site) => void;
   onSearchAround: (point: GeoPoint) => void;
+  layers: LayerState;
+  onLayerError: (layer: keyof LayerState, message: string | null) => void;
 };
 
 export function SiteMap(props: Props) {
@@ -79,6 +87,7 @@ export function SiteMap(props: Props) {
         infoBox={false}
         selectionIndicator={false}
       >
+        <MapLayers layers={props.layers} onError={props.onLayerError} />
         <CameraController selectedSite={selectedSite} />
         <ClickHandler {...props} />
         {sites.map((site) => (
@@ -118,7 +127,11 @@ function CameraController({ selectedSite }: { selectedSite: Site | null }) {
     if (!viewer || !selectedSite) return;
     // camera.flyTo는 "카메라가 있을 곳"을 받아서, 좌표를 그대로 넣으면 시설물이 화면 중앙에 오지 않는다.
     // flyToBoundingSphere는 "바라볼 대상"과 거리·각도를 받으므로 이 경우에 맞다.
-    const target = Cartesian3.fromDegrees(selectedSite.longitude, selectedSite.latitude);
+    const { longitude, latitude } = selectedSite;
+    // 지형 높이만큼 올려서 바라봐야 시설물이 화면 중앙에 온다. 아직 불러오지 않은 지형이면 0으로 본다.
+    const groundHeight =
+      viewer.scene.globe.getHeight(Cartographic.fromDegrees(longitude, latitude)) ?? 0;
+    const target = Cartesian3.fromDegrees(longitude, latitude, groundHeight);
     viewer.camera.flyToBoundingSphere(new BoundingSphere(target, 0), {
       offset: new HeadingPitchRange(0, CesiumMath.toRadians(FOCUS_VIEW.pitch), FOCUS_VIEW.range),
       duration: FOCUS_VIEW.duration,
@@ -136,7 +149,9 @@ function ClickHandler({ sites, onSelectSite, onSearchAround }: Props) {
 
     // 1) 클릭한 곳에 시설물(마커·이름표·모델)이 있으면 선택한다.
     // pick은 맨 위 하나만 주므로 drillPick으로 겹친 것을 모두 받는다. 반경 원이 마커를 가려도 찾을 수 있다.
-    for (const picked of viewer.scene.drillPick(event.position)) {
+    // 건물이 빽빽한 곳에서 느려지지 않게 5개까지만 본다. 마커는 항상 맨 앞에 그려지므로 그 안에 들어온다.
+    const pickedObjects = viewer.scene.drillPick(event.position, 5);
+    for (const picked of pickedObjects) {
       const entityId = picked.id instanceof CesiumEntity ? picked.id.id : null;
       const site = sites.find((s) => s.id === entityId);
       if (site) {
@@ -145,8 +160,15 @@ function ClickHandler({ sites, onSelectSite, onSearchAround }: Props) {
       }
     }
 
-    // 2) 없으면 화면 좌표를 지구 표면의 위도·경도로 바꿔 주변을 조회한다.
-    const position = viewer.camera.pickEllipsoid(event.position);
+    // 2) 없으면 화면 좌표를 위도·경도로 바꿔 주변을 조회한다.
+    // 카메라에서 클릭한 방향으로 선(ray)을 쏘아 지형과 만나는 점을 찾는다.
+    // 높이 0인 타원체로 계산하면(pickEllipsoid) 지형 높이만큼 클릭한 곳과 어긋난다.
+    const ray = viewer.camera.getPickRay(event.position);
+    let position = ray && viewer.scene.globe.pick(ray, viewer.scene);
+    // 건물을 클릭했다면 건물 뒤쪽 땅이 아니라 클릭한 건물 표면의 위치를 쓴다.
+    if (pickedObjects[0] instanceof Cesium3DTileFeature && viewer.scene.pickPositionSupported) {
+      position = viewer.scene.pickPosition(event.position) ?? position;
+    }
     if (!position) return; // 하늘을 클릭한 경우
     const { latitude, longitude } = Cartographic.fromCartesian(position); // 라디안
     onSearchAround({
@@ -171,11 +193,7 @@ function ClickHandler({ sites, onSelectSite, onSearchAround }: Props) {
 // memo: 다른 시설물을 선택했을 때 관계없는 마커까지 다시 그리지 않게 한다.
 const SiteMarker = memo(function SiteMarker({ site, selected }: { site: Site; selected: boolean }) {
   const placement = MODEL_PLACEMENTS[site.id] ?? DEFAULT_MODEL_PLACEMENT;
-  const position = Cartesian3.fromDegrees(
-    site.longitude,
-    site.latitude,
-    site.model_url ? placement.height : 0,
-  );
+  const position = Cartesian3.fromDegrees(site.longitude, site.latitude, placement.height);
   // Cesium의 좌표축은 지구 중심 기준이라, 회전값을 그대로 쓰면 다리가 땅에 비스듬히 놓인다.
   // 이 함수는 그 지점의 동서남북을 기준으로 한 회전으로 바꿔 준다.
   const orientation = Transforms.headingPitchRollQuaternion(
@@ -196,7 +214,8 @@ const SiteMarker = memo(function SiteMarker({ site, selected }: { site: Site; se
         color={selected ? SELECTED_COLOR : MARKER_COLOR}
         outlineColor={Color.WHITE}
         outlineWidth={2}
-        disableDepthTestDistance={Number.POSITIVE_INFINITY} // 지형이나 모델에 가려지지 않게 한다.
+        heightReference={HeightReference.CLAMP_TO_TERRAIN} // 높이 값과 상관없이 지형 표면에 붙인다.
+        disableDepthTestDistance={Number.POSITIVE_INFINITY} // 지형, 건물, 모델에 가려지지 않게 한다.
       />
       <LabelGraphics
         text={site.name}
@@ -207,12 +226,14 @@ const SiteMarker = memo(function SiteMarker({ site, selected }: { site: Site; se
         outlineWidth={4}
         verticalOrigin={VerticalOrigin.BOTTOM}
         pixelOffset={LABEL_OFFSET}
+        heightReference={HeightReference.CLAMP_TO_TERRAIN}
         disableDepthTestDistance={Number.POSITIVE_INFINITY}
       />
       {site.model_url && (
         <ModelGraphics
           uri={site.model_url}
           scale={placement.scale}
+          heightReference={HeightReference.RELATIVE_TO_TERRAIN} // position의 높이를 지형 기준으로 본다.
           minimumPixelSize={MODEL_MINIMUM_PIXEL_SIZE}
         />
       )}
@@ -220,23 +241,44 @@ const SiteMarker = memo(function SiteMarker({ site, selected }: { site: Site; se
   );
 });
 
-function SearchArea({ point }: { point: GeoPoint }) {
+// 중심에서 반지름만큼 떨어진 점들을 이어 원 둘레를 만든다.
+function createCirclePositions(center: Cartesian3, radius: number) {
+  // 중심점에서 동쪽이 x, 북쪽이 y인 미터 단위 좌표를 지구 좌표로 바꾸는 행렬
+  const toWorld = Transforms.eastNorthUpToFixedFrame(center);
+  const segments = 90;
+  return Array.from({ length: segments + 1 }, (_, i) => {
+    const angle = (i / segments) * CesiumMath.TWO_PI;
+    const local = new Cartesian3(radius * Math.cos(angle), radius * Math.sin(angle), 0);
+    return Matrix4.multiplyByPoint(toWorld, local, new Cartesian3());
+  });
+}
+
+// memo: 토글처럼 관계없는 상태가 바뀔 때 원을 다시 계산하지 않게 한다.
+const SearchArea = memo(function SearchArea({ point }: { point: GeoPoint }) {
+  const center = Cartesian3.fromDegrees(point.longitude, point.latitude);
+
   return (
-    <Entity position={Cartesian3.fromDegrees(point.longitude, point.latitude)}>
+    <Entity position={center}>
       <PointGraphics
         pixelSize={8}
         color={SEARCH_COLOR}
+        heightReference={HeightReference.CLAMP_TO_TERRAIN}
         disableDepthTestDistance={Number.POSITIVE_INFINITY}
       />
       {/* 긴 반지름과 짧은 반지름이 같은 타원 = 원. 단위는 미터라서 nearby의 radius와 같은 값을 쓴다. */}
       <EllipseGraphics
         semiMajorAxis={NEARBY_RADIUS}
         semiMinorAxis={NEARBY_RADIUS}
-        height={0} // 높이를 정해야 테두리(outline)가 그려진다.
+        // height를 정하지 않으면 지형과 건물 표면에 입혀져서 묻히지 않는다.
         material={SEARCH_FILL}
-        outline
-        outlineColor={SEARCH_COLOR}
+      />
+      {/* 표면에 입힌 타원은 테두리(outline)를 지원하지 않아서, 지면을 따라가는 선으로 따로 그린다. */}
+      <PolylineGraphics
+        positions={createCirclePositions(center, NEARBY_RADIUS)}
+        width={3}
+        material={SEARCH_COLOR}
+        clampToGround
       />
     </Entity>
   );
-}
+});

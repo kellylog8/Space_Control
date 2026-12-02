@@ -1,9 +1,14 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { GeoPoint, NearbySite, Site } from "../api/sites";
-import { NEARBY_RADIUS } from "../config/map";
+import { ION_TOKEN, type LayerState, NEARBY_RADIUS } from "../config/map";
 
 const CATEGORY_LABELS: Record<string, string> = { bridge: "교량" };
+
+const LAYER_LABELS: { key: keyof LayerState; label: string }[] = [
+  { key: "terrain", label: "지형" },
+  { key: "buildings", label: "3D 건물" },
+];
 
 type Props = {
   sites: UseQueryResult<Site[]>;
@@ -13,6 +18,9 @@ type Props = {
   onSelectSite: (site: Site) => void;
   onCloseSite: () => void;
   onCloseSearch: () => void;
+  layers: LayerState;
+  layerErrors: Partial<Record<keyof LayerState, string | null>>;
+  onToggleLayer: (layer: keyof LayerState) => void;
 };
 
 export function SidePanel(props: Props) {
@@ -28,7 +36,26 @@ export function SidePanel(props: Props) {
         </p>
       </header>
 
-      {sites.isError && <ErrorMessage error={sites.error} />}
+      <fieldset className="rounded-lg bg-slate-800 p-4" disabled={!ION_TOKEN}>
+        <legend className="sr-only">지도 레이어</legend>
+        {LAYER_LABELS.map(({ key, label }) => (
+          <div key={key}>
+            <label className="flex cursor-pointer items-center justify-between py-1 text-sm has-disabled:cursor-not-allowed has-disabled:opacity-50">
+              {label}
+              <input
+                type="checkbox"
+                className="size-4 accent-sky-400"
+                checked={props.layers[key]}
+                onChange={() => props.onToggleLayer(key)}
+              />
+            </label>
+            {props.layerErrors[key] && <ErrorMessage message={props.layerErrors[key]} />}
+          </div>
+        ))}
+        {!ION_TOKEN && <p className="mt-1 text-xs text-slate-400">Cesium ion 토큰이 필요합니다.</p>}
+      </fieldset>
+
+      {sites.isError && <ErrorMessage message={sites.error.message} />}
 
       {selectedSite && (
         <Section title={selectedSite.name} onClose={props.onCloseSite}>
@@ -50,7 +77,7 @@ export function SidePanel(props: Props) {
             기준 지점 {searchPoint.latitude.toFixed(5)}, {searchPoint.longitude.toFixed(5)}
           </p>
           {nearby.isPending && <p className="text-sm text-slate-400">조회 중…</p>}
-          {nearby.isError && <ErrorMessage error={nearby.error} />}
+          {nearby.isError && <ErrorMessage message={nearby.error.message} />}
           {nearby.data?.length === 0 && (
             <p className="text-sm text-slate-400">반경 안에 시설물이 없습니다.</p>
           )}
@@ -108,10 +135,10 @@ function Field(props: { label: string; children: ReactNode }) {
   );
 }
 
-function ErrorMessage({ error }: { error: Error }) {
+function ErrorMessage({ message }: { message: string }) {
   return (
     <p role="alert" className="rounded bg-red-950 p-2 text-sm text-red-300">
-      {error.message}
+      {message}
     </p>
   );
 }

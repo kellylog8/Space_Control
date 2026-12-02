@@ -1,13 +1,25 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { type GeoPoint, type Site, useNearbySites, useSites } from "./api/sites";
 import { SidePanel } from "./components/SidePanel";
 import { SiteMap } from "./components/SiteMap";
+import { DEFAULT_LAYERS, ION_TOKEN, type LayerState } from "./config/map";
+
+// 토큰이 없으면 지형과 건물을 불러올 수 없으므로 끈 상태로 시작한다.
+const INITIAL_LAYERS: LayerState = ION_TOKEN ? DEFAULT_LAYERS : { terrain: false, buildings: false };
 
 // 선택 상태를 지도와 패널의 공통 부모에 둔다.
 // 왜: 지도에서 고르든 패널 목록에서 고르든 양쪽이 같은 상태를 보게 된다.
 export default function App() {
   const [selectedSite, setSelectedSite] = useState<Site | null>(null);
   const [searchPoint, setSearchPoint] = useState<GeoPoint | null>(null);
+
+  const [layers, setLayers] = useState(INITIAL_LAYERS);
+  const [layerErrors, setLayerErrors] = useState<Partial<Record<keyof LayerState, string | null>>>({});
+
+  // useCallback: 함수가 렌더링마다 바뀌면 지도가 지형을 매번 다시 불러온다.
+  const handleLayerError = useCallback((layer: keyof LayerState, message: string | null) => {
+    setLayerErrors((prev) => ({ ...prev, [layer]: message }));
+  }, []);
 
   const sites = useSites();
   const nearby = useNearbySites(searchPoint);
@@ -31,6 +43,8 @@ export default function App() {
           searchPoint={searchPoint}
           onSelectSite={selectSite}
           onSearchAround={searchAround}
+          layers={layers}
+          onLayerError={handleLayerError}
         />
       </main>
       <SidePanel
@@ -41,6 +55,9 @@ export default function App() {
         onSelectSite={selectSite}
         onCloseSite={() => setSelectedSite(null)}
         onCloseSearch={() => setSearchPoint(null)}
+        layers={layers}
+        layerErrors={layerErrors}
+        onToggleLayer={(layer) => setLayers((prev) => ({ ...prev, [layer]: !prev[layer] }))}
       />
     </div>
   );
