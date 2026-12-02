@@ -19,12 +19,39 @@ DB는 PostgreSQL + PostGIS(`postgis/postgis` 이미지, `docker-compose.yml`로 
 ### `GET /api/health` 응답
 
 ```jsonc
-// 200
-{ "status": "ok", "uptime": 12.3, "db": "not_configured" }
+// 200: 서버와 DB 모두 정상
+{ "status": "ok", "uptime": 12.3, "db": "ok" }
+
+// 503: DB에 접속할 수 없음
+{ "status": "error", "uptime": 12.3, "db": "error" }
 ```
 
 - `uptime`: 서버 프로세스가 켜진 뒤 지난 시간(초)
-- `db`: A1에서는 `"not_configured"`. A2에서 DB를 연결한 뒤에는 `"ok"` | `"error"`이고, `"error"`이면 503을 돌려준다.
+
+### `GET /api/sites`, `GET /api/sites/:id` 응답
+
+목록은 아래 객체의 배열(이름순), 상세는 객체 1개를 돌려준다.
+
+```jsonc
+{
+  "id": "banpo-bridge",        // WebSocket 상태의 siteId와 같은 값
+  "name": "반포대교",
+  "category": "bridge",
+  "latitude": 37.5154,
+  "longitude": 126.9959,
+  "model_url": null,           // glTF 경로, 없으면 null
+  "created_at": "2026-12-02T00:00:00.000Z"
+}
+```
+
+- 없는 id: 404 `site_not_found`
+
+### `GET /api/sites/nearby` 응답
+
+위 객체에 `distance`(기준 지점까지의 거리, m)를 더한 배열을 가까운 순으로 돌려준다. 없으면 빈 배열이다.
+
+- `lat`: -90 ~ 90, `lon`: -180 ~ 180, `radius`: 0보다 크고 100000(100km) 이하. 모두 필수
+- 값이 없거나 범위를 벗어남: 400 `invalid_query`
 
 ## 데이터 (초안, 구현 시 Claude Code가 설계 이유와 함께 확정)
 

@@ -1,0 +1,25 @@
+# DB만 컨테이너로 띄운다. server는 개발 중에 npm run dev로 직접 실행한다.
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    # POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB를 server와 같은 파일에서 읽는다.
+    # 왜: 비밀번호를 두 곳에 적으면 값이 어긋나기 쉽다.
+    env_file: ./server/.env
+    ports:
+      # 127.0.0.1로 묶어 같은 네트워크의 다른 PC에서는 DB에 접속할 수 없게 한다.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # 이 폴더의 SQL은 볼륨이 비어 있을 때(첫 실행) 한 번만, 파일 이름 순서대로 실행된다.
+      # PostGIS 이미지가 10_postgis.sh를 쓰므로 20, 30으로 그 뒤에 실행되게 한다.
+      - ./server/db/schema.sql:/docker-entrypoint-initdb.d/20_schema.sql:ro
+      - ./server/db/seed.sql:/docker-entrypoint-initdb.d/30_seed.sql:ro
+    healthcheck:
+      # -h 127.0.0.1: 초기화 중인 임시 서버(소켓 전용)를 준비 완료로 착각하지 않게 한다.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  db-data:
