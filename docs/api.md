@@ -1,0 +1,41 @@
+# REST API 명세 (Space Control)
+
+실시간 변경은 WebSocket(`docs/protocol.md`), 저장·조회는 REST로 역할을 나눈다.
+DB는 PostgreSQL + PostGIS(`postgis/postgis` 이미지, `docker-compose.yml`로 실행).
+
+## 엔드포인트
+
+| 메서드 | 경로 | 설명 |
+| --- | --- | --- |
+| GET | `/api/sites` | 공간(사이트) 목록: id, 이름, 종류, 위도, 경도, 3D 모델 경로 |
+| GET | `/api/sites/:id` | 사이트 1개 상세 |
+| GET | `/api/sites/nearby?lat=&lon=&radius=` | 지점 기준 반경(m) 안의 사이트를 가까운 순으로 조회. PostGIS `ST_DWithin`·`ST_Distance` 사용, 거리(m) 포함 |
+| GET | `/api/presets` | 저장된 프리셋 목록 |
+| POST | `/api/presets` | 현재 상태를 이름을 붙여 프리셋으로 저장 |
+| POST | `/api/presets/:id/apply` | 프리셋 적용 → 서버 상태 변경 → WebSocket으로 모두에게 `state` 전파 |
+| DELETE | `/api/presets/:id` | 프리셋 삭제 |
+| GET | `/api/health` | 서버와 DB 상태 확인 |
+
+### `GET /api/health` 응답
+
+```jsonc
+// 200
+{ "status": "ok", "uptime": 12.3, "db": "not_configured" }
+```
+
+- `uptime`: 서버 프로세스가 켜진 뒤 지난 시간(초)
+- `db`: A1에서는 `"not_configured"`. A2에서 DB를 연결한 뒤에는 `"ok"` | `"error"`이고, `"error"`이면 503을 돌려준다.
+
+## 데이터 (초안, 구현 시 Claude Code가 설계 이유와 함께 확정)
+
+- `sites`: id, name, category, geom(`geography(Point, 4326)`), model_url(glTF 경로, 없으면 null), created_at
+  - 위도·경도는 응답할 때 `ST_Y`·`ST_X`로 꺼내서 `latitude`, `longitude`로 돌려준다.
+  - geom에는 공간 인덱스(GIST)를 만든다.
+  - 초기 데이터는 `server/db/seed.sql`로 넣는다 (실제 지명 기반 예시 사이트 5~8개).
+- `presets`: id, name, state(JSON), created_at
+
+## 규칙
+- SQL은 파라미터 바인딩으로만 작성한다 (문자열 이어 붙이기 금지).
+- 요청 본문은 zod로 검증하고, 실패하면 400과 이유를 돌려준다.
+- 에러 응답 형식은 `{ "error": { "code": "...", "message": "..." } }`로 통일한다.
+- 이 명세를 바꿔야 하면 먼저 제안하고 승인받은 뒤, 이 문서와 코드를 함께 고친다.
