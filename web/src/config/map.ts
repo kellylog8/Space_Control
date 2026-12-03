@@ -1,3 +1,5 @@
+import { EasingFunction } from "cesium";
+
 // 지도에서 직접 조정할 값은 모두 여기에 둔다.
 
 // 값이 비어 있으면 ion 자료(배경 지도, 지형, 건물)를 쓰지 않는다. 값은 web/.env에서만 읽는다.
@@ -19,11 +21,26 @@ export const INITIAL_VIEW = {
   pitch: -50, // 카메라 기울기(도). -90이면 수직으로 내려다본다.
 };
 
-// 시설물을 선택했을 때 카메라 위치
+// 시설물을 선택했을 때 카메라의 도착 위치와 이동 방식
 export const FOCUS_VIEW = {
+  // 도착 위치. 방향(heading)은 이동하기 전 카메라의 방향을 그대로 쓴다.
   range: 1_800, // 시설물까지의 거리(m)
-  pitch: -45,
-  duration: 1.5, // 이동 시간(초)
+  pitch: -45, // 카메라 기울기(도)
+
+  // 이동 시간(초). 거리가 멀수록 minDuration에서 maxDuration까지 길어진다.
+  minDuration: 2.5,
+  maxDuration: 3,
+  maxDurationDistance: 10_000, // 이동 거리(m)가 이 값 이상이면 maxDuration을 쓴다.
+
+  // 이동 중 높이. 먼 곳일수록 높이 올라가되 maxHeight를 넘지 않는다.
+  // 출발하는 곳이 이미 이보다 높으면 더 올라가지 않고 바로 내려간다.
+  climbRatio: 0.2, // 이동 거리 1m마다 올라가는 높이(m). 0이면 올라가지 않는다.
+  maxHeight: 2_000, // 최대 높이(m)
+
+  // 가속·감속 방식. 이름에 IN이 있으면 천천히 출발하고, OUT이 있으면 천천히 멈춘다.
+  // SINUSOIDAL → QUADRATIC → CUBIC → QUARTIC → QUINTIC 순으로 출발과 도착은 느려지고 중간은 빨라진다.
+  easing: EasingFunction.SINUSOIDAL_IN_OUT,
+  interruptedEasing: EasingFunction.SINUSOIDAL_OUT, // 이동 중에 다른 시설물을 눌렀을 때
 };
 
 export const NEARBY_RADIUS = 3_000; // 주변 조회 반경(m)

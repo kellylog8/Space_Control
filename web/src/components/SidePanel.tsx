@@ -1,7 +1,9 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import type { GeoPoint, NearbySite, Site } from "../api/sites";
 import { ION_TOKEN, type LayerState, NEARBY_RADIUS } from "../config/map";
+import { formatValue } from "./formatValue";
+import { SiteList } from "./SiteList";
 
 const CATEGORY_LABELS: Record<string, string> = { bridge: "교량" };
 
@@ -25,10 +27,18 @@ type Props = {
 
 export function SidePanel(props: Props) {
   const { sites, nearby, selectedSite, searchPoint, onSelectSite } = props;
+  const detailRef = useRef<HTMLDivElement>(null);
+
+  // 새로 선택하면 아래 영역을 맨 위로 올린다. 반경 검색 결과를 보던 중이어도 상세 정보가 바로 보인다.
+  useEffect(() => {
+    detailRef.current?.scrollTo({ top: 0 });
+  }, [selectedSite, searchPoint]);
 
   return (
-    <aside className="w-80 shrink-0 space-y-4 overflow-y-auto border-l border-slate-700 p-4">
-      <header>
+    // 위(제목·토글·목록)는 고정하고 아래(상세·반경 검색)만 따로 스크롤한다.
+    // 화면이 낮아 아래 영역의 최소 높이도 안 나오면 패널 전체가 스크롤된다.
+    <aside className="scheme-dark flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-slate-700 p-4">
+      <header className="shrink-0">
         <h1 className="text-lg font-bold">한강 교량 디지털트윈</h1>
         <p className="text-sm text-slate-400">
           {sites.isPending && "시설물을 불러오는 중…"}
@@ -36,78 +46,95 @@ export function SidePanel(props: Props) {
         </p>
       </header>
 
-      <fieldset className="rounded-lg bg-slate-800 p-4" disabled={!ION_TOKEN}>
+      <fieldset className="shrink-0 rounded-lg bg-slate-800 px-4 py-2" disabled={!ION_TOKEN}>
         <legend className="sr-only">지도 레이어</legend>
-        {LAYER_LABELS.map(({ key, label }) => (
-          <div key={key}>
-            <label className="flex cursor-pointer items-center justify-between py-1 text-sm has-disabled:cursor-not-allowed has-disabled:opacity-50">
-              {label}
+        <div className="flex gap-6">
+          {LAYER_LABELS.map(({ key, label }) => (
+            <label
+              key={key}
+              className="flex cursor-pointer items-center gap-2 py-1 text-sm has-disabled:cursor-not-allowed has-disabled:opacity-50"
+            >
               <input
                 type="checkbox"
                 className="size-4 accent-sky-400"
                 checked={props.layers[key]}
                 onChange={() => props.onToggleLayer(key)}
               />
+              {label}
             </label>
-            {props.layerErrors[key] && <ErrorMessage message={props.layerErrors[key]} />}
-          </div>
-        ))}
+          ))}
+        </div>
+        {LAYER_LABELS.map(
+          ({ key }) =>
+            props.layerErrors[key] && <ErrorMessage key={key} message={props.layerErrors[key]} />,
+        )}
         {!ION_TOKEN && <p className="mt-1 text-xs text-slate-400">Cesium ion 토큰이 필요합니다.</p>}
       </fieldset>
 
-      {sites.isError && <ErrorMessage message={sites.error.message} />}
+      <div className="shrink-0">
+        {sites.isError && <ErrorMessage message={sites.error.message} />}
+        {sites.data && (
+          <SiteList
+            sites={sites.data}
+            selectedId={selectedSite?.id ?? null}
+            onSelectSite={onSelectSite}
+          />
+        )}
+      </div>
 
-      {selectedSite && (
-        <Section title={selectedSite.name} onClose={props.onCloseSite}>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-            <Field label="ID">{selectedSite.id}</Field>
-            <Field label="종류">
-              {CATEGORY_LABELS[selectedSite.category] ?? selectedSite.category}
-            </Field>
-            <Field label="준공연도">{formatValue(selectedSite.completed_year, "년")}</Field>
-            <Field label="총길이">{formatValue(selectedSite.length_m?.toLocaleString(), "m")}</Field>
-            <Field label="폭">{formatValue(selectedSite.width_m?.toLocaleString(), "m")}</Field>
-            <Field label="교량 형식">{formatValue(selectedSite.bridge_type)}</Field>
-            <Field label="관리기관">{formatValue(selectedSite.manager)}</Field>
-            <Field label="위도">{selectedSite.latitude.toFixed(5)}</Field>
-            <Field label="경도">{selectedSite.longitude.toFixed(5)}</Field>
-            <Field label="3D 모델">{selectedSite.model_url ?? "없음"}</Field>
-          </dl>
-        </Section>
-      )}
+      <div ref={detailRef} className="min-h-56 flex-1 space-y-3 overflow-y-auto">
+        {selectedSite && (
+          <Section title={selectedSite.name} onClose={props.onCloseSite}>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              <Field label="ID">{selectedSite.id}</Field>
+              <Field label="종류">
+                {CATEGORY_LABELS[selectedSite.category] ?? selectedSite.category}
+              </Field>
+              <Field label="준공연도">{formatValue(selectedSite.completed_year, "년")}</Field>
+              <Field label="총길이">{formatValue(selectedSite.length_m?.toLocaleString(), "m")}</Field>
+              <Field label="폭">{formatValue(selectedSite.width_m?.toLocaleString(), "m")}</Field>
+              <Field label="교량 형식">{formatValue(selectedSite.bridge_type)}</Field>
+              <Field label="관리기관">{formatValue(selectedSite.manager)}</Field>
+              <Field label="위도">{selectedSite.latitude.toFixed(5)}</Field>
+              <Field label="경도">{selectedSite.longitude.toFixed(5)}</Field>
+              <Field label="3D 모델">{selectedSite.model_url ?? "없음"}</Field>
+            </dl>
+          </Section>
+        )}
 
-      {searchPoint && (
-        <Section title={`반경 ${NEARBY_RADIUS / 1000}km 안의 시설물`} onClose={props.onCloseSearch}>
-          <p className="mb-2 text-xs text-slate-400">
-            기준 지점 {searchPoint.latitude.toFixed(5)}, {searchPoint.longitude.toFixed(5)}
+        {searchPoint && (
+          <Section title={`반경 ${NEARBY_RADIUS / 1000}km 안의 시설물`} onClose={props.onCloseSearch}>
+            <p className="mb-2 text-xs text-slate-400">
+              기준 지점 {searchPoint.latitude.toFixed(5)}, {searchPoint.longitude.toFixed(5)}
+            </p>
+            {nearby.isPending && <p className="text-sm text-slate-400">조회 중…</p>}
+            {nearby.isError && <ErrorMessage message={nearby.error.message} />}
+            {nearby.data?.length === 0 && (
+              <p className="text-sm text-slate-400">반경 안에 시설물이 없습니다.</p>
+            )}
+            <ul className="space-y-1">
+              {nearby.data?.map((site) => (
+                <li key={site.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectSite(site)}
+                    className="flex w-full justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-slate-700"
+                  >
+                    <span>{site.name}</span>
+                    <span className="text-slate-400">{formatDistance(site.distance)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {!selectedSite && !searchPoint && (
+          <p className="text-sm text-slate-400">
+            목록이나 마커를 클릭하면 시설물 정보를, 지도의 빈 곳을 클릭하면 주변 시설물을 볼 수 있습니다.
           </p>
-          {nearby.isPending && <p className="text-sm text-slate-400">조회 중…</p>}
-          {nearby.isError && <ErrorMessage message={nearby.error.message} />}
-          {nearby.data?.length === 0 && (
-            <p className="text-sm text-slate-400">반경 안에 시설물이 없습니다.</p>
-          )}
-          <ul className="space-y-1">
-            {nearby.data?.map((site) => (
-              <li key={site.id}>
-                <button
-                  type="button"
-                  onClick={() => onSelectSite(site)}
-                  className="flex w-full justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-slate-700"
-                >
-                  <span>{site.name}</span>
-                  <span className="text-slate-400">{formatDistance(site.distance)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      {!selectedSite && !searchPoint && (
-        <p className="text-sm text-slate-400">
-          마커를 클릭하면 시설물 정보를, 지도의 빈 곳을 클릭하면 주변 시설물을 볼 수 있습니다.
-        </p>
-      )}
+        )}
+      </div>
     </aside>
   );
 }
@@ -146,11 +173,6 @@ function ErrorMessage({ message }: { message: string }) {
       {message}
     </p>
   );
-}
-
-// 확인하지 못한 값(null)을 빈칸이나 0으로 보이지 않게 한다.
-function formatValue(value: string | number | null | undefined, unit = "") {
-  return value == null ? <span className="text-slate-500">정보 없음</span> : `${value}${unit}`;
 }
 
 function formatDistance(meters: number) {

@@ -17,7 +17,7 @@ import {
   Transforms,
   VerticalOrigin,
 } from "cesium";
-import { memo, useEffect } from "react";
+import { memo, useEffect, useRef } from "react";
 import {
   Entity,
   EllipseGraphics,
@@ -109,6 +109,7 @@ export function SiteMap(props: Props) {
 // React 상태(선택된 시설물)를 Cesium 카메라 이동으로 바꿔 준다.
 function CameraController({ selectedSite }: { selectedSite: Site | null }) {
   const { viewer } = useCesium();
+  const flyingRef = useRef(false); // 화면에 그릴 값이 아니라서 state 대신 ref를 쓴다.
 
   useEffect(() => {
     if (!viewer) return;
@@ -132,13 +133,50 @@ function CameraController({ selectedSite }: { selectedSite: Site | null }) {
     const groundHeight =
       viewer.scene.globe.getHeight(Cartographic.fromDegrees(longitude, latitude)) ?? 0;
     const target = Cartesian3.fromDegrees(longitude, latitude, groundHeight);
-    viewer.camera.flyToBoundingSphere(new BoundingSphere(target, 0), {
-      offset: new HeadingPitchRange(0, CesiumMath.toRadians(FOCUS_VIEW.pitch), FOCUS_VIEW.range),
-      duration: FOCUS_VIEW.duration,
+    const { camera } = viewer;
+    // 시설물까지의 거리에서 도착했을 때의 거리를 뺀 값을 이동 거리로 본다.
+    // 빼지 않으면 이미 도착한 시설물을 다시 눌렀을 때 제자리에서 올라갔다 내려온다.
+    const distance = Math.max(
+      Cartesian3.distance(camera.positionWC, target) - FOCUS_VIEW.range,
+      0,
+    );
+
+    // 이동 중에 다른 시설물을 눌렀으면 지금 위치에서 새로 출발한다.
+    // 이때 "천천히 출발"을 또 하면 화면이 한 번 멈칫하므로, 처음부터 속도가 있는 easing을 쓴다.
+    const interrupted = flyingRef.current;
+    camera.cancelFlight(); // 이전 이동의 cancel이 먼저 불려 flyingRef가 false가 된다.
+    flyingRef.current = true;
+    const handleEnd = () => {
+      flyingRef.current = false;
+    };
+
+    camera.flyToBoundingSphere(new BoundingSphere(target, 0), {
+      // heading을 0으로 두면 도착할 때 북쪽을 보려고 화면이 돈다. 지금 방향을 그대로 넘긴다.
+      offset: new HeadingPitchRange(
+        camera.heading,
+        CesiumMath.toRadians(FOCUS_VIEW.pitch),
+        FOCUS_VIEW.range,
+      ),
+      duration: CesiumMath.lerp(
+        FOCUS_VIEW.minDuration,
+        FOCUS_VIEW.maxDuration,
+        Math.min(distance / FOCUS_VIEW.maxDurationDistance, 1),
+      ),
+      maximumHeight: getPeakHeight(camera.positionCartographic.height, distance),
+      easingFunction: interrupted ? FOCUS_VIEW.interruptedEasing : FOCUS_VIEW.easing,
+      complete: handleEnd,
+      cancel: handleEnd,
     });
   }, [viewer, selectedSite]);
 
   return null;
+}
+
+// 이동 중 가장 높은 지점의 높이를 정한다.
+// 왜: Cesium의 maximumHeight는 "넘지 말라"가 아니라 "그 높이까지 올라가라"는 뜻이다.
+// 2,000m를 그대로 넣으면 바로 옆 교량으로 갈 때도 2,000m까지 올라간다.
+function getPeakHeight(startHeight: number, distance: number) {
+  return Math.min(startHeight + distance * FOCUS_VIEW.climbRatio, FOCUS_VIEW.maxHeight);
 }
 
 function ClickHandler({ sites, onSelectSite, onSearchAround }: Props) {
