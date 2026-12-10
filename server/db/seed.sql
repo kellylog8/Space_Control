@@ -1,6 +1,7 @@
 -- 한강 교량 6개. 좌표는 교량 중앙 부근의 근사값이다.
 -- 주의: ST_MakePoint는 (경도, 위도) 순서다. (x, y) 순서라서 흔히 말하는 '위도, 경도'와 반대다.
--- model_url은 web/public 기준 경로다. 모델이 없는 교량은 NULL로 둔다.
+-- model_url은 3D 모델 경로다. glTF(.glb, web/public 기준) 또는 3D Tiles(tileset.json, 서버의 /tiles 기준).
+-- 모델이 없는 교량은 NULL로 둔다. 반포대교는 web/scripts/build-tileset.mjs로 만든 타일셋을 쓴다.
 -- 속성 값의 출처와 NULL로 둔 이유는 docs/credits.md에 있다.
 INSERT INTO sites
   (id, name, category, geom, model_url, completed_year, length_m, width_m, bridge_type, manager)
@@ -12,7 +13,7 @@ VALUES
    ST_SetSRID(ST_MakePoint(126.9588, 37.5176), 4326)::geography, NULL,
    NULL, 840.9, NULL, '강판형교, 타이드 아치교', '서울특별시 교량안전과'),
   ('banpo-bridge', '반포대교', 'bridge',
-   ST_SetSRID(ST_MakePoint(126.9959, 37.5154), 4326)::geography, '/models/bridge.optimized.glb',
+   ST_SetSRID(ST_MakePoint(126.9959, 37.5154), 4326)::geography, '/tiles/banpo-bridge/tileset.json',
    1982, 1490, 25, '강상자형교', '서울특별시 교량안전과'),
   ('seongsu-bridge', '성수대교', 'bridge',
    ST_SetSRID(ST_MakePoint(127.0350, 37.5373), 4326)::geography, NULL,

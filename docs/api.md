@@ -13,6 +13,7 @@ DB는 PostgreSQL + PostGIS(`postgis/postgis` 이미지, `docker-compose.yml`로 
 | GET | `/api/sites/nearby?lat=&lon=&radius=` | 지점 기준 반경(m) 안의 사이트를 가까운 순으로 조회. PostGIS `ST_DWithin`·`ST_Distance` 사용, 거리(m) 포함 |
 | GET | `/api/access-points` | 한강공원 나들목 목록: id, 이름, 공원, 구, 주소, 운영 상태, 위도, 경도 |
 | GET | `/api/access-points.geojson` | 나들목 전체를 GeoJSON `FeatureCollection`으로 조회 |
+| GET | `/tiles/...` | 3D Tiles 1.1 타일셋 정적 파일 (`tileset.json`, 타일 콘텐츠 `.glb`) |
 | GET | `/api/presets` | 저장된 프리셋 목록 |
 | POST | `/api/presets` | 현재 상태를 이름을 붙여 프리셋으로 저장 |
 | POST | `/api/presets/:id/apply` | 프리셋 적용 → 서버 상태 변경 → WebSocket으로 모두에게 `state` 전파 |
@@ -47,11 +48,12 @@ DB는 PostgreSQL + PostGIS(`postgis/postgis` 이미지, `docker-compose.yml`로 
   "width_m": 25,               // 폭(m)
   "bridge_type": "강상자형교", // 교량 형식
   "manager": "서울특별시 교량안전과", // 관리기관
-  "model_url": "/models/bridge.optimized.glb", // glTF 경로, 없으면 null
+  "model_url": "/tiles/banpo-bridge/tileset.json", // 3D 모델 경로, 없으면 null
   "created_at": "2026-12-02T00:00:00.000Z"
 }
 ```
 
+- `model_url`은 3D 모델 경로다. `.json`으로 끝나면 3D Tiles 타일셋(`/tiles/...`, 서버가 제공), 그 밖에는 glTF 파일(`.glb`, web/public 기준)이다. 웹은 확장자로 불러오는 방식을 고른다.
 - 교량 속성 5개(`completed_year` ~ `manager`)는 공개 자료로 확인하지 못했으면 `null`이다. 출처는 [credits.md](credits.md)에 있다.
 - 없는 id: 404 `site_not_found`
 
@@ -75,7 +77,7 @@ GIS 표준 형식인 GeoJSON(RFC 7946)이며, `Content-Type`은 `application/geo
         "width_m": 25,
         "bridge_type": "강상자형교",
         "manager": "서울특별시 교량안전과",
-        "model_url": "/models/bridge.optimized.glb"
+        "model_url": "/tiles/banpo-bridge/tileset.json"
       }
     }
   ]
@@ -127,9 +129,21 @@ GIS 표준 형식인 GeoJSON(RFC 7946)이며, `Content-Type`은 `application/geo
 }
 ```
 
+### `GET /tiles/...` 응답
+
+3D Tiles 타일셋 파일을 그대로 돌려준다(Express 정적 파일). 파일은 `server/tiles/`에 있고 `web/scripts/build-tileset.mjs`가 만든다.
+
+| 경로 | Content-Type | 내용 |
+| --- | --- | --- |
+| `/tiles/banpo-bridge/tileset.json` | `application/json` | 타일셋 정의. `asset.version`은 `"1.1"`. 루트 타일에 위치·방향·크기(`transform`)가 들어 있다. |
+| `/tiles/banpo-bridge/lod0.glb` | `model/gltf-binary` | 루트 타일. 삼각형을 2%로 줄인 가벼운 모델(멀리서 보일 때) |
+| `/tiles/banpo-bridge/lod1.glb` | `model/gltf-binary` | 자식 타일. 지금 모델(`bridge.optimized.glb`)과 같은 파일(가까이 갔을 때) |
+
+- 없는 파일, `..`로 폴더 밖을 가리키는 요청: 404 `not_found`
+
 ## 데이터 (초안, 구현 시 Claude Code가 설계 이유와 함께 확정)
 
-- `sites`: id, name, category, geom(`geography(Point, 4326)`), completed_year, length_m, width_m, bridge_type, manager(확인하지 못하면 null), model_url(glTF 경로, 없으면 null), created_at
+- `sites`: id, name, category, geom(`geography(Point, 4326)`), completed_year, length_m, width_m, bridge_type, manager(확인하지 못하면 null), model_url(3D 모델 경로: glTF 또는 3D Tiles `tileset.json`, 없으면 null), created_at
   - 위도·경도는 응답할 때 `ST_Y`·`ST_X`로 꺼내서 `latitude`, `longitude`로 돌려준다.
   - geom에는 공간 인덱스(GIST)를 만든다.
   - 초기 데이터는 `server/db/seed.sql`로 넣는다 (실제 지명 기반 예시 사이트 5~8개).

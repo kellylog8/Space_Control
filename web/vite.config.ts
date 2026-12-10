@@ -30,6 +30,8 @@ export default defineConfig({
       // 왜: 브라우저 입장에서 출처가 같으므로 서버에 CORS 설정을 추가하지 않아도 된다.
       // 개발 서버에서만 동작한다. 배포할 때는 nginx 같은 곳에서 같은 역할을 해야 한다.
       "/api": "http://localhost:3000",
+      // 3D Tiles 정적 파일(tileset.json, .glb)도 서버가 제공한다. 같은 이유로 프록시를 거친다.
+      "/tiles": "http://localhost:3000",
     },
   },
   build: {

@@ -40,3 +40,15 @@ GET {{baseUrl}}/access-points
 
 ### 한강공원 나들목을 GeoJSON으로 → 200, FeatureCollection (좌표는 [경도, 위도])
 GET {{baseUrl}}/access-points.geojson
+
+# 3D Tiles 정적 파일은 /api 아래가 아니다.
+@tilesUrl = http://localhost:3000/tiles
+
+### 반포대교 3D Tiles 타일셋 → 200, asset.version "1.1"
+GET {{tilesUrl}}/banpo-bridge/tileset.json
+
+### 타일 콘텐츠(가벼운 모델) → 200, Content-Type: model/gltf-binary
+GET {{tilesUrl}}/banpo-bridge/lod0.glb
+
+### 없는 타일 파일 → 404 not_found
+GET {{tilesUrl}}/banpo-bridge/no-such-file.glb

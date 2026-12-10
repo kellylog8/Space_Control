@@ -1,7 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef } from "react";
 import type { GeoPoint, NearbySite, Site } from "../api/sites";
-import { ION_TOKEN, type LayerState, NEARBY_RADIUS } from "../config/map";
+import { ION_TOKEN, type LayerState, LOD_DEBUG_COLORS, NEARBY_RADIUS } from "../config/map";
 import { DIAMOND_IMAGE } from "./AccessPointLayer";
 import { formatValue } from "./formatValue";
 import { SiteList } from "./SiteList";
@@ -27,6 +27,8 @@ type Props = {
   layerErrors: Partial<Record<keyof LayerState, string | null>>;
   onToggleLayer: (layer: keyof LayerState) => void;
   accessPointCount: number | undefined; // 불러오기 전에는 undefined
+  debugLodColors: boolean;
+  onToggleDebugLodColors: () => void;
 };
 
 export function SidePanel(props: Props) {
@@ -80,6 +82,30 @@ export function SidePanel(props: Props) {
         )}
         {!ION_TOKEN && (
           <p className="mt-1 text-xs text-slate-400">지형과 3D 건물은 Cesium ion 토큰이 필요합니다.</p>
+        )}
+      </fieldset>
+
+      {/* 디버그: 3D Tiles 모델을 LOD 단계마다 다른 색으로 칠해, 거리에 따라 어떤 모델이 그려지는지 보여 준다. */}
+      <fieldset className="shrink-0 rounded-lg bg-slate-800 px-4 py-2">
+        <legend className="sr-only">디버그</legend>
+        <label className="flex cursor-pointer items-center gap-2 py-1 text-sm">
+          <input
+            type="checkbox"
+            className="size-4 accent-sky-400"
+            checked={props.debugLodColors}
+            onChange={props.onToggleDebugLodColors}
+          />
+          LOD 색 구분 <span className="text-xs text-slate-400">디버그</span>
+        </label>
+        {props.debugLodColors && (
+          <ul className="mt-1 flex gap-4 text-xs text-slate-300">
+            {LOD_DEBUG_COLORS.map(({ color, label }) => (
+              <li key={label} className="flex items-center gap-1.5">
+                <span className="size-3 rounded-sm" style={{ backgroundColor: color }} />
+                {label}
+              </li>
+            ))}
+          </ul>
         )}
       </fieldset>
 

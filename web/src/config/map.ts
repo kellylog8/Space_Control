@@ -1,4 +1,5 @@
 import { EasingFunction } from "cesium";
+import modelPlacements from "./modelPlacements.json";
 
 // 지도에서 직접 조정할 값은 모두 여기에 둔다.
 
@@ -60,6 +61,14 @@ export const ACCESS_POINT_STYLE = {
   labelMaxDistance: 2_500, // 카메라가 이 거리(m) 안에 있을 때만 이름을 표시한다.
 };
 
+// 디버그: 3D Tiles의 상세도(LOD) 단계마다 모델을 칠할 색. 패널의 "LOD 색 구분"을 켜면 쓴다.
+// 순서는 타일의 깊이다(0 = 루트 타일). 단계가 이보다 많으면 마지막 색을 쓴다.
+// 마커 색(하늘색·주황·초록·노랑)과 겹치지 않는 색으로 고른다.
+export const LOD_DEBUG_COLORS = [
+  { color: "#ef4444", label: "lod0 · 멀리" }, // 빨강: 가벼운 모델
+  { color: "#a855f7", label: "lod1 · 가까이" }, // 보라: 원래 모델
+];
+
 export const MODEL_MINIMUM_PIXEL_SIZE = 64; // 멀리서도 모델이 최소 이 크기(px)로 보이게 한다.
 
 export type ModelPlacement = {
@@ -72,8 +81,8 @@ export type ModelPlacement = {
 export const DEFAULT_MODEL_PLACEMENT: ModelPlacement = { heading: 0, scale: 1, height: 0 };
 
 // 사이트 id별 모델 배치. 다리마다 방향과 길이가 달라서 따로 둔다.
-export const MODEL_PLACEMENTS: Record<string, ModelPlacement> = {
-  // bridge.optimized.glb는 길이가 83m이고, heading 0일 때 남북으로 놓인다.
-  // 위성 지도에서 잰 값: 실제 다리는 북쪽 끝이 서쪽으로 약 21.5도 기울었고, 강변도로 사이가 약 1,160m(83 x 14)다.
-  "banpo-bridge": { heading: -21.5, scale: 14, height: 0 },
-};
+// 값은 modelPlacements.json에 있다. 왜: 3D Tiles 생성 스크립트(scripts/build-tileset.mjs)도 같은 값을 읽어
+// 타일셋의 transform을 만들기 때문에, 한 파일에서만 고치게 한다. 값을 바꾸면 npm run build:tiles를 다시 실행한다.
+// banpo-bridge: bridge.optimized.glb는 길이가 83m이고, heading 0일 때 남북으로 놓인다.
+// 위성 지도에서 잰 값: 실제 다리는 북쪽 끝이 서쪽으로 약 21.5도 기울었고, 강변도로 사이가 약 1,160m(83 x 14)다.
+export const MODEL_PLACEMENTS: Record<string, ModelPlacement> = modelPlacements;

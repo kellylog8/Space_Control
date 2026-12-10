@@ -19,8 +19,11 @@
 - `web/` — Vite + React + TypeScript + Tailwind + shadcn/ui.
   실시간 상태는 WebSocket → Zustand, 프리셋·사이트는 REST → TanStack Query.
   3D 뷰는 React Three Fiber + drei, 지도는 CesiumJS + Resium.
-  Cesium 지도: 사이트를 지도에 표시하고, 클릭하면 해당 위치로 카메라 이동 + 정보 패널 표시, `model_url`이 있으면 그 위치에 glTF 모델 배치.
+  Cesium 지도: 사이트를 지도에 표시하고, 클릭하면 해당 위치로 카메라 이동 + 정보 패널 표시, `model_url`이 있으면 그 위치에 3D 모델 배치(`.json`이면 3D Tiles 타일셋, 그 밖에는 glTF Entity).
   Cesium ion 토큰은 `web/.env`의 `VITE_CESIUM_ION_TOKEN`에서 읽는다. 3D 모델 파일은 `web/public/models/`에 둔다.
+  3D Tiles 타일셋은 `web/scripts/build-tileset.mjs`가 `server/tiles/<사이트 id>/`에 만들고, 서버가 `/tiles/...`로 제공한다(개발 중에는 Vite가 프록시).
+  `server/tiles/`는 스크립트 결과물이라 손으로 고치지 않는다. 모델 배치 값(`web/src/config/modelPlacements.json`)이나 DB의 교량 좌표를 바꾸면 타일셋을 다시 만든다.
+  `web/public/models/`의 원본·최적화 모델은 타일셋 스크립트가 읽기만 하고 수정하지 않는다.
 - `unity/SpaceControl/` — Unity 6 (URP), C#, NativeWebSocket. (B단계)
 - `mcp/` — MCP TypeScript SDK로 만든 MCP 서버. 내부에서 server의 REST·WebSocket을 호출한다. (C단계)
 - `data/` — 공간데이터. `raw/`(내려받은 원본), `processed/`(스크립트가 만든 결과), `scripts/`(Python 처리 스크립트). 설명은 `data/README.md`.
@@ -60,3 +63,4 @@
 - server: `npm run dev`, `npm test`
 - web: `npm run dev`
 - 나들목 적재: `python data/scripts/load_access_points.py`
+- 3D Tiles 생성: `npm run build:tiles` (web 폴더, DB·서버가 켜져 있어야 한다)

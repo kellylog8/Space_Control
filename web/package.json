@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "optimize:model": "node scripts/optimize-model.mjs"
+    "optimize:model": "node scripts/optimize-model.mjs",
+    "build:tiles": "node scripts/build-tileset.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",

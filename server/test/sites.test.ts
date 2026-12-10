@@ -54,7 +54,7 @@ describe("GET /api/sites/:id", () => {
       width_m: 25,
       bridge_type: "강상자형교",
       manager: "서울특별시 교량안전과",
-      model_url: "/models/bridge.optimized.glb",
+      model_url: "/tiles/banpo-bridge/tileset.json",
       created_at: expect.any(String),
     });
   });
@@ -107,7 +107,7 @@ describe("GET /api/sites.geojson", () => {
         width_m: 25,
         bridge_type: "강상자형교",
         manager: "서울특별시 교량안전과",
-        model_url: "/models/bridge.optimized.glb",
+        model_url: "/tiles/banpo-bridge/tileset.json",
       },
     });
   });

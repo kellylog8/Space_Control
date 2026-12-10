@@ -4,6 +4,7 @@ import {
   Cartesian3,
   Cartographic,
   Cesium3DTileFeature,
+  Cesium3DTileset,
   Color,
   Entity as CesiumEntity,
   HeadingPitchRange,
@@ -45,6 +46,7 @@ import {
 } from "../config/map";
 import { ACCESS_POINT_ID_PREFIX, AccessPointLayer } from "./AccessPointLayer";
 import { MapLayers } from "./MapLayers";
+import { isTilesetUrl, SiteTileset, TILESET_SITE_IDS } from "./SiteTileset";
 
 // 비어 있어도 대입한다. 그러지 않으면 Cesium에 들어 있는 데모용 토큰이 쓰인다.
 Ion.defaultAccessToken = ION_TOKEN;
@@ -66,6 +68,7 @@ type Props = {
   onSelectSite: (site: Site) => void;
   onSearchAround: (point: GeoPoint) => void;
   layers: LayerState;
+  debugLodColors: boolean;
   onLayerError: (layer: keyof LayerState, message: string | null) => void;
 };
 
@@ -98,6 +101,19 @@ export function SiteMap(props: Props) {
         {sites.map((site) => (
           <SiteMarker key={site.id} site={site} selected={site.id === selectedSite?.id} />
         ))}
+        {/* model_url이 tileset.json인 시설물은 Entity가 아니라 3D Tiles로 모델을 올린다. */}
+        {sites.map(
+          (site) =>
+            site.model_url &&
+            isTilesetUrl(site.model_url) && (
+              <SiteTileset
+                key={site.id}
+                site={site}
+                url={site.model_url}
+                debugLodColors={props.debugLodColors}
+              />
+            ),
+        )}
         {searchPoint && <SearchArea point={searchPoint} />}
       </Viewer>
 
@@ -195,7 +211,13 @@ function ClickHandler({ sites, onSelectSite, onSearchAround }: Props) {
     // 건물이 빽빽한 곳에서 느려지지 않게 5개까지만 본다. 마커는 항상 맨 앞에 그려지므로 그 안에 들어온다.
     const pickedObjects = viewer.scene.drillPick(event.position, 5);
     for (const picked of pickedObjects) {
-      const entityId = picked.id instanceof CesiumEntity ? picked.id.id : null;
+      // 마커·이름표·glTF 모델은 Entity라서 id로, 3D Tiles 모델은 타일셋(primitive)으로 사이트를 찾는다.
+      const entityId =
+        picked.id instanceof CesiumEntity
+          ? picked.id.id
+          : picked.primitive instanceof Cesium3DTileset
+            ? TILESET_SITE_IDS.get(picked.primitive)
+            : null;
       const site = sites.find((s) => s.id === entityId);
       if (site) {
         onSelectSite(site);
@@ -274,7 +296,8 @@ const SiteMarker = memo(function SiteMarker({ site, selected }: { site: Site; se
         heightReference={HeightReference.CLAMP_TO_TERRAIN}
         disableDepthTestDistance={Number.POSITIVE_INFINITY}
       />
-      {site.model_url && (
+      {/* tileset.json이면 SiteTileset이 따로 그린다. 여기서는 glTF 파일만 Entity 모델로 올린다. */}
+      {site.model_url && !isTilesetUrl(site.model_url) && (
         <ModelGraphics
           uri={site.model_url}
           scale={placement.scale}

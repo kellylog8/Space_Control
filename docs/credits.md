@@ -58,7 +58,8 @@
 | 라이선스 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | 원본 파일 | `web/public/models/bridge.glb` (수정하지 않음) |
 | 수정한 파일 | `web/public/models/bridge.optimized.glb` |
-| 사용한 곳 | Cesium 지도의 반포대교 위치 |
+| 3D Tiles | `server/tiles/banpo-bridge/` (`lod0.glb`, `lod1.glb`, `tileset.json`) |
+| 사용한 곳 | Cesium 지도의 반포대교 위치 (3D Tiles 타일셋으로 불러옴) |
 
 **변경한 내용** (`web/scripts/optimize-model.mjs`로 처리)
 - 모델의 바닥 중앙을 원점으로 이동
@@ -66,9 +67,14 @@
 - 메시 13개를 1개로 합치기
 - 정점 좌표 양자화와 meshopt 압축(`EXT_meshopt_compression`)
 
-지도에서는 실제 다리에 맞춰 회전하고 확대해서 표시한다(`web/src/config/map.ts`).
+**3D Tiles로 바꾸면서 변경한 내용** (`web/scripts/build-tileset.mjs`로 처리)
+- `lod1.glb`: `bridge.optimized.glb`를 바이트 그대로 복사했다(변경 없음).
+- `lod0.glb`: meshoptimizer로 삼각형을 57,456개에서 1,148개(2%)로 줄였다. 상판 위 가로등 기둥 같은 가는 부분은 사라진다. 멀리서만 쓰는 모델이다.
+- `tileset.json`: 위치·방향·크기를 타일셋의 transform으로 넣었다. 모델 파일 자체는 회전하거나 확대하지 않았다.
+
+지도에서는 실제 다리에 맞춰 회전하고 확대해서 표시한다(`web/src/config/modelPlacements.json`).
 반포대교를 본뜬 모델이 아니라 일반 교량 모델이므로 실제 모양과는 다르다.
 
 **표시 문구** (화면이나 발표 자료에 쓸 때)
 
-> "Bridge" by Maxim Samsonkin, licensed under CC BY 4.0. Modified (optimized and recentered).
+> "Bridge" by Maxim Samsonkin, licensed under CC BY 4.0. Modified (optimized, recentered, simplified for level of detail, and converted to 3D Tiles).

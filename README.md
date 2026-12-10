@@ -13,7 +13,7 @@
 | 기능 | 화면 |
 | --- | --- |
 | **3D 지형·건물 위 시설물 시각화**<br>Cesium World Terrain과 OSM Buildings 위에 교량을 표시합니다. 지형과 건물은 패널에서 켜고 끌 수 있습니다.<br><br>**시설물 목록·검색**<br>이름으로 찾고, 목록이나 지도 어느 쪽에서 골라도 같은 교량이 선택됩니다. | <img src="docs/images/Bridge_overview.jpg" alt="한강 교량 6개가 표시된 전체 화면" width="520"> |
-| **속성 정보**<br>준공연도, 총길이, 폭, 교량 형식, 관리기관을 보여 줍니다. 공개 자료로 확인하지 못한 값은 "정보 없음"으로 표시합니다.<br><br>**3D 교량 모델 배치**<br>최적화한 glTF 모델을 반포대교 위치에 실제 방향과 길이에 맞춰 놓았습니다. | <img src="docs/images/Bridge_detail.jpg" alt="반포대교를 선택해 속성과 3D 모델을 보는 화면" width="520"> |
+| **속성 정보**<br>준공연도, 총길이, 폭, 교량 형식, 관리기관을 보여 줍니다. 공개 자료로 확인하지 못한 값은 "정보 없음"으로 표시합니다.<br><br>**3D Tiles 교량 모델**<br>최적화한 glTF 모델을 상세도 2단계(LOD)의 3D Tiles 1.1 타일셋으로 바꿔, 반포대교 위치에 실제 방향과 길이에 맞춰 놓았습니다. 멀리서는 가벼운 모델을, 가까이 가면 원래 모델을 불러옵니다. | <img src="docs/images/Bridge_detail.jpg" alt="반포대교를 선택해 속성과 3D 모델을 보는 화면" width="520"> |
 | **한강공원 나들목 레이어**<br>서울시 공공데이터 CSV를 Python과 GDAL로 정리해 PostGIS에 넣고, 나들목 70개를 초록색 마름모로 표시합니다. 패널에서 켜고 끌 수 있습니다. | (화면 캡처 예정) |
 | **반경 공간 검색**<br>지도의 빈 곳을 클릭하면 반경 3km 안의 교량을 가까운 순으로 조회합니다. 거리는 PostGIS가 계산합니다. | <img src="docs/images/Bridge_nearby.jpg" alt="클릭한 지점에서 반경 3km 안의 교량을 조회한 화면" width="520"> |
 
@@ -42,7 +42,7 @@ Windows에 GDAL을 설치하지 않고 Docker GDAL 이미지로 `ogr2ogr`를 실
 
 ```mermaid
 flowchart LR
-  Browser["브라우저<br/>React · Cesium"] -->|"/api 요청"| Proxy["Vite 프록시<br/>개발 서버 :5173"]
+  Browser["브라우저<br/>React · Cesium"] -->|"/api · /tiles 요청"| Proxy["Vite 프록시<br/>개발 서버 :5173"]
   Proxy --> Server["Express 서버<br/>:3000"]
   QGIS["QGIS"] -->|"GET /api/sites.geojson"| Server
   Server -->|"SQL (pg)"| DB[("PostgreSQL<br/>+ PostGIS")]
@@ -50,7 +50,7 @@ flowchart LR
   Browser -->|"배경 지도 · 지형 · 건물"| Ion["Cesium ion"]
 ```
 
-브라우저는 `/api`를 웹과 같은 주소로 부르고, Vite가 Express 서버로 넘깁니다. 그래서 서버에 CORS 설정을 넣지 않았습니다.
+브라우저는 `/api`와 `/tiles`(3D Tiles 파일)를 웹과 같은 주소로 부르고, Vite가 Express 서버로 넘깁니다. 그래서 서버에 CORS 설정을 넣지 않았습니다.
 
 ## 기술 스택
 
@@ -60,11 +60,11 @@ flowchart LR
 | 3D 지도 | CesiumJS, Resium |
 | 서버 | Node.js 22, TypeScript, Express 5, zod |
 | DB | PostgreSQL 17, PostGIS 3.5, `pg` (ORM 없이 SQL 직접 작성) |
-| 3D 모델 | glTF, glTF Transform, meshoptimizer |
+| 3D 모델 | glTF, 3D Tiles 1.1, glTF Transform, meshoptimizer |
 | 공간데이터 처리 | Python 3, GDAL(ogr2ogr, Docker 이미지) |
 | 테스트·실행 환경 | Vitest, Supertest, Docker Compose |
 
-서버 테스트 34개는 가짜 객체 대신 테스트용 PostGIS DB에 실제 쿼리를 보내 확인합니다.
+서버 테스트 40개는 가짜 객체 대신 테스트용 PostGIS DB에 실제 쿼리를 보내 확인합니다.
 
 ## PostGIS 공간 쿼리
 
@@ -103,6 +103,21 @@ ORDER BY distance;
 - **불필요한 데이터 제거**: 텍스처가 없는 모델이라 쓰이지 않는 UV 좌표를 지우고, 중복 정점을 합쳤습니다.
 - **meshopt 압축**: 좌표를 16비트 정수로 바꾸고 `EXT_meshopt_compression`으로 압축했습니다.
 - **원점 이동**: 모델의 바닥 중앙을 원점으로 옮겨 지도 좌표에 맞춰 놓고 회전할 수 있게 했습니다.
+
+### 3D Tiles 타일셋 (상세도 2단계)
+
+최적화한 모델을 [build-tileset.mjs](web/scripts/build-tileset.mjs)로 3D Tiles 1.1 타일셋으로 만들고, 서버가 `/tiles/banpo-bridge/`로 제공합니다.
+
+| 항목 | lod1 (가까이, 지금 모델) | lod0 (멀리) | 변화 |
+| --- | ---: | ---: | ---: |
+| 파일 크기 | 528KB | 16KB | **-97.0%** |
+| 삼각형 수 | 57,456 | 1,148 | **-98.0%** |
+| 정점 수 | 105,200 | 1,735 | **-98.4%** |
+
+- **LOD 전환 거리**: `geometricError`를 추측하지 않고 측정했습니다. 원본의 모든 정점이 단순화한 면에서 얼마나 떨어져 있는지 재면 최대 1.42m이고, 배율 14를 곱하면 지도 위에서 약 19.8m입니다. 이 오차가 화면에서 16px보다 커지는 거리, 화면 높이 900px 기준 약 970m 안으로 들어오면 원래 모델로 바뀝니다.
+- **측정한 이유**: meshoptimizer가 알려 주는 오차는 0.21m였습니다. 하지만 화면을 비교해 보니 상판 위 가로등 기둥이 lod0에서 통째로 사라져 있었습니다. 이 값을 그대로 쓰면 lod1이 약 140m까지 다가가야 보입니다.
+- **위치·방향·크기**: 지도 설정과 같은 값(`modelPlacements.json`)으로 타일셋의 `transform`을 만듭니다. glTF Entity와 3D Tiles는 축 보정 방식이 달라서(Entity는 glTF 2.0의 앞쪽 축 보정을 더 한다) 그 차이를 transform에 넣었습니다. Cesium 함수로 계산해 보면 두 방식의 월드 좌표 차이는 0m입니다.
+- **지형 높이**: 3D Tiles에는 Entity의 "지형 기준 높이" 옵션이 없습니다. 그래서 불러온 뒤 그 지점의 지형 높이를 구해 타일셋을 그만큼 올리고, 지형을 켜고 끌 때마다 다시 맞춥니다.
 
 ## 데이터 출처와 기준
 
@@ -170,6 +185,7 @@ ORDER BY distance;
 | GET | `/api/sites.geojson` | 시설물 전체를 GeoJSON으로 조회 |
 | GET | `/api/access-points` | 한강공원 나들목 목록 |
 | GET | `/api/access-points.geojson` | 나들목 전체를 GeoJSON으로 조회 |
+| GET | `/tiles/...` | 3D Tiles 타일셋 정적 파일(`tileset.json`, `.glb`) |
 
 응답 형식과 에러 규칙은 [docs/api.md](docs/api.md)에 있습니다. 이 문서의 프리셋 API는 다음 단계 설계이며 아직 구현하지 않았습니다.
 
@@ -179,14 +195,15 @@ ORDER BY distance;
 ├─ server/                 Express 서버
 │  ├─ db/                  schema.sql(테이블·인덱스), seed.sql(교량 데이터)
 │  ├─ src/routes/          API와 SQL
+│  ├─ tiles/               3D Tiles 타일셋(스크립트가 만듦)
 │  └─ test/                자동 테스트
 ├─ web/                    React 웹
 │  ├─ public/models/       3D 모델(원본·최적화)
-│  ├─ scripts/             모델 최적화 스크립트
+│  ├─ scripts/             모델 최적화, 3D Tiles 생성 스크립트
 │  └─ src/
 │     ├─ api/              서버 API 호출
 │     ├─ components/       지도, 패널, 시설물 목록
-│     └─ config/map.ts     카메라·색상·모델 배치 설정값
+│     └─ config/           카메라·색상 설정값(map.ts), 모델 배치 값(modelPlacements.json)
 ├─ data/                   공간데이터
 │  ├─ raw/                 원본 CSV(수정하지 않음)
 │  ├─ processed/           정리한 CSV(스크립트가 만듦)

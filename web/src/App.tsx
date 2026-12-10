@@ -18,6 +18,7 @@ export default function App() {
   const [searchPoint, setSearchPoint] = useState<GeoPoint | null>(null);
 
   const [layers, setLayers] = useState(INITIAL_LAYERS);
+  const [debugLodColors, setDebugLodColors] = useState(false); // 디버그 토글: 3D Tiles LOD 단계별 색
   const [layerErrors, setLayerErrors] = useState<Partial<Record<keyof LayerState, string | null>>>({});
 
   // useCallback: 함수가 렌더링마다 바뀌면 지도가 지형을 매번 다시 불러온다.
@@ -50,6 +51,7 @@ export default function App() {
           onSelectSite={selectSite}
           onSearchAround={searchAround}
           layers={layers}
+          debugLodColors={debugLodColors}
           onLayerError={handleLayerError}
         />
       </main>
@@ -66,6 +68,8 @@ export default function App() {
         layerErrors={{ ...layerErrors, accessPoints: accessPoints.error?.message ?? null }}
         accessPointCount={accessPoints.data?.length}
         onToggleLayer={(layer) => setLayers((prev) => ({ ...prev, [layer]: !prev[layer] }))}
+        debugLodColors={debugLodColors}
+        onToggleDebugLodColors={() => setDebugLodColors((prev) => !prev)}
       />
     </div>
   );
