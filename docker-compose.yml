@@ -21,5 +21,18 @@ services:
       timeout: 3s
       retries: 20
 
+  # 공간데이터 변환 도구(GDAL의 ogr2ogr). Windows에 GDAL을 설치하지 않고 컨테이너로 쓴다.
+  # profiles로 묶어 `docker compose up`에서는 켜지지 않고, data/scripts의 Python 스크립트가 run으로만 부른다.
+  gdal:
+    image: ghcr.io/osgeo/gdal:ubuntu-small-3.13.1
+    profiles: ["tools"]
+    # 같은 compose 네트워크라서 DB 주소를 'db'로 쓸 수 있다. DB가 준비된 뒤에 실행한다.
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      # 읽기 전용: 변환 도구가 원본 데이터를 바꿀 수 없게 한다.
+      - ./data:/data:ro
+
 volumes:
   db-data:

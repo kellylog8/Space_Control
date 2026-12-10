@@ -14,6 +14,7 @@
 | --- | --- |
 | **3D 지형·건물 위 시설물 시각화**<br>Cesium World Terrain과 OSM Buildings 위에 교량을 표시합니다. 지형과 건물은 패널에서 켜고 끌 수 있습니다.<br><br>**시설물 목록·검색**<br>이름으로 찾고, 목록이나 지도 어느 쪽에서 골라도 같은 교량이 선택됩니다. | <img src="docs/images/Bridge_overview.jpg" alt="한강 교량 6개가 표시된 전체 화면" width="520"> |
 | **속성 정보**<br>준공연도, 총길이, 폭, 교량 형식, 관리기관을 보여 줍니다. 공개 자료로 확인하지 못한 값은 "정보 없음"으로 표시합니다.<br><br>**3D 교량 모델 배치**<br>최적화한 glTF 모델을 반포대교 위치에 실제 방향과 길이에 맞춰 놓았습니다. | <img src="docs/images/Bridge_detail.jpg" alt="반포대교를 선택해 속성과 3D 모델을 보는 화면" width="520"> |
+| **한강공원 나들목 레이어**<br>서울시 공공데이터 CSV를 Python과 GDAL로 정리해 PostGIS에 넣고, 나들목 70개를 초록색 마름모로 표시합니다. 패널에서 켜고 끌 수 있습니다. | (화면 캡처 예정) |
 | **반경 공간 검색**<br>지도의 빈 곳을 클릭하면 반경 3km 안의 교량을 가까운 순으로 조회합니다. 거리는 PostGIS가 계산합니다. | <img src="docs/images/Bridge_nearby.jpg" alt="클릭한 지점에서 반경 3km 안의 교량을 조회한 화면" width="520"> |
 
 ### GeoJSON API와 QGIS 연동
@@ -23,6 +24,20 @@
 
 ![QGIS에서 GeoJSON API를 불러와 교량 6개와 속성 테이블을 표시한 화면](docs/images/Bridge_qgis.png)
 
+## 공간데이터 처리 (Python · GDAL)
+
+서울시 "한강공원 접근시설(나들목) 현황" CSV를 [load_access_points.py](data/scripts/load_access_points.py)로 PostGIS에 넣습니다.
+
+| 문제 | 처리 |
+| --- | --- |
+| 좌표계가 적혀 있지 않음 | 값의 범위(위도 37.5, 경도 127)와 실제 위치를 보고 WGS84 경위도(EPSG:4326)로 판단 |
+| 좌표X에 위도, 좌표Y에 경도가 들어 있음 | 컬럼을 바로잡은 뒤 `ogr2ogr`에 경도·위도 컬럼을 지정해 Point 생성 |
+| 1건이 화성 앞바다를 가리킴 | 도·분·초를 십진수처럼 적은 값으로 보고 변환(37.303031 → 37°30'30.31" → 37.50842) |
+| 한글 인코딩 | 원본 UTF-8(BOM)을 명시해 읽고, 다른 인코딩이면 멈춤 |
+| 여러 번 실행 | 임시 테이블에 적재한 뒤 한 트랜잭션에서 비우고 다시 채워 중복 없음 |
+
+Windows에 GDAL을 설치하지 않고 Docker GDAL 이미지로 `ogr2ogr`를 실행합니다. 자세한 과정은 [data/README.md](data/README.md)에 있습니다.
+
 ## 아키텍처
 
 ```mermaid
@@ -31,6 +46,7 @@ flowchart LR
   Proxy --> Server["Express 서버<br/>:3000"]
   QGIS["QGIS"] -->|"GET /api/sites.geojson"| Server
   Server -->|"SQL (pg)"| DB[("PostgreSQL<br/>+ PostGIS")]
+  CSV["서울시 나들목 CSV"] -->|"Python + ogr2ogr"| DB
   Browser -->|"배경 지도 · 지형 · 건물"| Ion["Cesium ion"]
 ```
 
@@ -45,9 +61,10 @@ flowchart LR
 | 서버 | Node.js 22, TypeScript, Express 5, zod |
 | DB | PostgreSQL 17, PostGIS 3.5, `pg` (ORM 없이 SQL 직접 작성) |
 | 3D 모델 | glTF, glTF Transform, meshoptimizer |
+| 공간데이터 처리 | Python 3, GDAL(ogr2ogr, Docker 이미지) |
 | 테스트·실행 환경 | Vitest, Supertest, Docker Compose |
 
-서버 테스트 27개는 가짜 객체 대신 테스트용 PostGIS DB에 실제 쿼리를 보내 확인합니다.
+서버 테스트 34개는 가짜 객체 대신 테스트용 PostGIS DB에 실제 쿼리를 보내 확인합니다.
 
 ## PostGIS 공간 쿼리
 
@@ -93,9 +110,10 @@ ORDER BY distance;
 - 자료마다 값이 다르거나 하나로 정할 수 없으면 추정하지 않고 `NULL`로 두었습니다. 예를 들어 한강대교는 구교와 신교의 준공 시기가 달라 준공연도를 비웠습니다.
 - 준공연도는 서울시 자료의 공사기간이 끝난 해입니다. 다시 짓거나 넓힌 교량은 처음 개통한 해와 다릅니다.
 - 지도 좌표는 교량 중앙 부근의 근사값입니다.
+- 나들목은 서울시 미래한강본부의 **한강공원 접근시설(나들목) 현황(기준일 2026-10-01)** 이며, 공공누리 제1유형(출처표시)입니다.
 - 3D 모델은 ["Bridge"](https://sketchfab.com/3d-models/bridge-346220b3831141a19bd8911bdbb823f4) by Maxim Samsonkin, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)이며 최적화하고 원점을 옮겼습니다. 반포대교를 본뜬 모델이 아닌 일반 교량 모델이라 실제 모양과 다릅니다.
 
-교량별 값과 판단 근거, 이용 조건은 [docs/credits.md](docs/credits.md)에 정리했습니다.
+교량별 값, 나들목 좌표를 처리한 근거, 이용 조건은 [docs/credits.md](docs/credits.md)에 정리했습니다.
 
 ## 실행 방법
 
@@ -117,7 +135,13 @@ ORDER BY distance;
    docker compose up -d --wait
    ```
 
-3. 서버를 실행합니다. http://localhost:3000/api/health 에서 상태를 확인할 수 있습니다.
+3. 나들목 데이터를 넣습니다. Python 3.10 이상이 필요하고, 처음에는 GDAL Docker 이미지를 내려받습니다. 여러 번 실행해도 됩니다.
+
+   ```bash
+   python data/scripts/load_access_points.py
+   ```
+
+4. 서버를 실행합니다. http://localhost:3000/api/health 에서 상태를 확인할 수 있습니다.
 
    ```bash
    cd server
@@ -125,7 +149,7 @@ ORDER BY distance;
    npm run dev
    ```
 
-4. 새 터미널에서 웹을 실행하고 http://localhost:5173 을 엽니다.
+5. 새 터미널에서 웹을 실행하고 http://localhost:5173 을 엽니다.
 
    ```bash
    cd web
@@ -144,6 +168,8 @@ ORDER BY distance;
 | GET | `/api/sites/:id` | 시설물 1개 상세 |
 | GET | `/api/sites/nearby?lat=&lon=&radius=` | 반경(m) 안의 시설물을 가까운 순으로 조회 |
 | GET | `/api/sites.geojson` | 시설물 전체를 GeoJSON으로 조회 |
+| GET | `/api/access-points` | 한강공원 나들목 목록 |
+| GET | `/api/access-points.geojson` | 나들목 전체를 GeoJSON으로 조회 |
 
 응답 형식과 에러 규칙은 [docs/api.md](docs/api.md)에 있습니다. 이 문서의 프리셋 API는 다음 단계 설계이며 아직 구현하지 않았습니다.
 
@@ -161,8 +187,12 @@ ORDER BY distance;
 │     ├─ api/              서버 API 호출
 │     ├─ components/       지도, 패널, 시설물 목록
 │     └─ config/map.ts     카메라·색상·모델 배치 설정값
+├─ data/                   공간데이터
+│  ├─ raw/                 원본 CSV(수정하지 않음)
+│  ├─ processed/           정리한 CSV(스크립트가 만듦)
+│  └─ scripts/             Python 적재 스크립트
 ├─ docs/                   API 명세, 출처, 개발 기록, 화면 이미지
-└─ docker-compose.yml      PostGIS 실행 설정
+└─ docker-compose.yml      PostGIS 실행 설정, GDAL 도구
 ```
 
 ## 개발 기록

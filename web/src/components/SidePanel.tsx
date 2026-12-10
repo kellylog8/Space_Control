@@ -2,14 +2,17 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef } from "react";
 import type { GeoPoint, NearbySite, Site } from "../api/sites";
 import { ION_TOKEN, type LayerState, NEARBY_RADIUS } from "../config/map";
+import { DIAMOND_IMAGE } from "./AccessPointLayer";
 import { formatValue } from "./formatValue";
 import { SiteList } from "./SiteList";
 
 const CATEGORY_LABELS: Record<string, string> = { bridge: "교량" };
 
-const LAYER_LABELS: { key: keyof LayerState; label: string }[] = [
-  { key: "terrain", label: "지형" },
-  { key: "buildings", label: "3D 건물" },
+// needsIon: Cesium ion에서 받아 오는 레이어. 토큰이 없으면 끌 수도 켤 수도 없게 막는다.
+const LAYER_LABELS: { key: keyof LayerState; label: string; needsIon: boolean }[] = [
+  { key: "terrain", label: "지형", needsIon: true },
+  { key: "buildings", label: "3D 건물", needsIon: true },
+  { key: "accessPoints", label: "한강 나들목", needsIon: false },
 ];
 
 type Props = {
@@ -23,6 +26,7 @@ type Props = {
   layers: LayerState;
   layerErrors: Partial<Record<keyof LayerState, string | null>>;
   onToggleLayer: (layer: keyof LayerState) => void;
+  accessPointCount: number | undefined; // 불러오기 전에는 undefined
 };
 
 export function SidePanel(props: Props) {
@@ -46,10 +50,10 @@ export function SidePanel(props: Props) {
         </p>
       </header>
 
-      <fieldset className="shrink-0 rounded-lg bg-slate-800 px-4 py-2" disabled={!ION_TOKEN}>
+      <fieldset className="shrink-0 rounded-lg bg-slate-800 px-4 py-2">
         <legend className="sr-only">지도 레이어</legend>
-        <div className="flex gap-6">
-          {LAYER_LABELS.map(({ key, label }) => (
+        <div className="flex flex-wrap gap-x-6">
+          {LAYER_LABELS.map(({ key, label, needsIon }) => (
             <label
               key={key}
               className="flex cursor-pointer items-center gap-2 py-1 text-sm has-disabled:cursor-not-allowed has-disabled:opacity-50"
@@ -58,9 +62,15 @@ export function SidePanel(props: Props) {
                 type="checkbox"
                 className="size-4 accent-sky-400"
                 checked={props.layers[key]}
+                disabled={needsIon && !ION_TOKEN}
                 onChange={() => props.onToggleLayer(key)}
               />
+              {/* 지도와 같은 마름모를 범례처럼 보여 준다. */}
+              {key === "accessPoints" && <img src={DIAMOND_IMAGE} alt="" className="size-3.5" />}
               {label}
+              {key === "accessPoints" && props.accessPointCount !== undefined && (
+                <span className="text-slate-400">{props.accessPointCount}</span>
+              )}
             </label>
           ))}
         </div>
@@ -68,7 +78,9 @@ export function SidePanel(props: Props) {
           ({ key }) =>
             props.layerErrors[key] && <ErrorMessage key={key} message={props.layerErrors[key]} />,
         )}
-        {!ION_TOKEN && <p className="mt-1 text-xs text-slate-400">Cesium ion 토큰이 필요합니다.</p>}
+        {!ION_TOKEN && (
+          <p className="mt-1 text-xs text-slate-400">지형과 3D 건물은 Cesium ion 토큰이 필요합니다.</p>
+        )}
       </fieldset>
 
       <div className="shrink-0">

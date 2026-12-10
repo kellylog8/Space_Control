@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
+import { createAccessPointsGeojsonRouter, createAccessPointsRouter } from "./routes/accessPoints.js";
 import { createHealthRouter } from "./routes/health.js";
 import { createSitesRouter } from "./routes/sites.js";
 import { createSitesGeojsonRouter } from "./routes/sitesGeojson.js";
@@ -15,6 +16,8 @@ export function createApp(pool: Pool) {
   app.use("/api/health", createHealthRouter(pool));
   app.use("/api/sites", createSitesRouter(pool));
   app.use("/api/sites.geojson", createSitesGeojsonRouter(pool));
+  app.use("/api/access-points", createAccessPointsRouter(pool));
+  app.use("/api/access-points.geojson", createAccessPointsGeojsonRouter(pool));
 
   // 어떤 라우트에도 걸리지 않은 요청 → api.md의 에러 형식으로 404
   app.use((req, res) => {

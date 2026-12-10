@@ -5,12 +5,13 @@ import { EasingFunction } from "cesium";
 // 값이 비어 있으면 ion 자료(배경 지도, 지형, 건물)를 쓰지 않는다. 값은 web/.env에서만 읽는다.
 export const ION_TOKEN: string = import.meta.env.VITE_CESIUM_ION_TOKEN?.trim() ?? "";
 
-export type LayerState = { terrain: boolean; buildings: boolean };
+export type LayerState = { terrain: boolean; buildings: boolean; accessPoints: boolean };
 
 // 처음 열었을 때 켤 레이어. 오른쪽 패널의 토글로 바꿀 수 있다.
 export const DEFAULT_LAYERS: LayerState = {
   terrain: true, // Cesium World Terrain
   buildings: true, // Cesium OSM Buildings
+  accessPoints: true, // 한강공원 나들목 (우리 서버 데이터라서 토큰이 없어도 켤 수 있다)
 };
 
 // 처음 화면: 한강 교량 6개가 한눈에 들어오는 위치
@@ -50,6 +51,13 @@ export const COLORS = {
   selectedMarker: "#f97316",
   searchArea: "#facc15",
   globe: "#1e293b", // 배경 지도가 없을 때의 지구 색
+  accessPoint: "#22c55e", // 나들목. 교량(하늘색 원)과 헷갈리지 않게 색과 모양(마름모)을 모두 다르게 한다.
+};
+
+// 나들목 마커. 70개라서 교량보다 작게 그리고, 이름표는 가까이 갔을 때만 보인다.
+export const ACCESS_POINT_STYLE = {
+  size: 14, // 마름모 크기(px). 교량 마커는 13~18px
+  labelMaxDistance: 2_500, // 카메라가 이 거리(m) 안에 있을 때만 이름을 표시한다.
 };
 
 export const MODEL_MINIMUM_PIXEL_SIZE = 64; // 멀리서도 모델이 최소 이 크기(px)로 보이게 한다.

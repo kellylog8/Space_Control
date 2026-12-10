@@ -11,6 +11,8 @@ DB는 PostgreSQL + PostGIS(`postgis/postgis` 이미지, `docker-compose.yml`로 
 | GET | `/api/sites/:id` | 사이트 1개 상세 |
 | GET | `/api/sites.geojson` | 사이트 전체를 GeoJSON `FeatureCollection`으로 조회. PostGIS `ST_AsGeoJSON` 사용 |
 | GET | `/api/sites/nearby?lat=&lon=&radius=` | 지점 기준 반경(m) 안의 사이트를 가까운 순으로 조회. PostGIS `ST_DWithin`·`ST_Distance` 사용, 거리(m) 포함 |
+| GET | `/api/access-points` | 한강공원 나들목 목록: id, 이름, 공원, 구, 주소, 운영 상태, 위도, 경도 |
+| GET | `/api/access-points.geojson` | 나들목 전체를 GeoJSON `FeatureCollection`으로 조회 |
 | GET | `/api/presets` | 저장된 프리셋 목록 |
 | POST | `/api/presets` | 현재 상태를 이름을 붙여 프리셋으로 저장 |
 | POST | `/api/presets/:id/apply` | 프리셋 적용 → 서버 상태 변경 → WebSocket으로 모두에게 `state` 전파 |
@@ -87,12 +89,52 @@ GIS 표준 형식인 GeoJSON(RFC 7946)이며, `Content-Type`은 `application/geo
 - `lat`: -90 ~ 90, `lon`: -180 ~ 180, `radius`: 0보다 크고 100000(100km) 이하. 모두 필수
 - 값이 없거나 범위를 벗어남: 400 `invalid_query`
 
+### `GET /api/access-points` 응답
+
+아래 객체의 배열을 이름순으로 돌려준다. 데이터는 `data/scripts/load_access_points.py`가 서울시 공공데이터 CSV에서 넣는다. 출처는 [credits.md](credits.md)에 있다.
+
+```jsonc
+{
+  "id": 9761,                         // 원본 CSV의 일련번호 (숫자)
+  "name": "양화 노들길나들목 (보도, 당산역 방향)",
+  "park": "양화한강공원",
+  "district": "영등포구",
+  "address": "당산동6가 91-43",        // 지번주소, 없으면 null
+  "location_note": "2호선 당산역 4번 출구", // 위치특징, 없으면 null
+  "status": "운영중",                  // 현상태 (운영중, 공사중)
+  "usage_period": "연중",              // 이용기간 (연중, 이용불가 등)
+  "base_date": "2026-10-01",          // 원본 자료의 기준일 (YYYY-MM-DD)
+  "latitude": 37.53511935,
+  "longitude": 126.9040975
+}
+```
+
+### `GET /api/access-points.geojson` 응답
+
+`Content-Type`은 `application/geo+json`이다. `geometry.coordinates`는 `[경도, 위도]` 순서이고, `properties`에는 위 객체에서 `id`·`latitude`·`longitude`를 뺀 속성이 들어 있다. 나들목이 없으면 `features`는 빈 배열이다.
+
+```jsonc
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": 9761,
+      "geometry": { "type": "Point", "coordinates": [126.9040975, 37.53511935] },
+      "properties": { "name": "양화 노들길나들목 (보도, 당산역 방향)", "park": "양화한강공원", "...": "..." }
+    }
+  ]
+}
+```
+
 ## 데이터 (초안, 구현 시 Claude Code가 설계 이유와 함께 확정)
 
 - `sites`: id, name, category, geom(`geography(Point, 4326)`), completed_year, length_m, width_m, bridge_type, manager(확인하지 못하면 null), model_url(glTF 경로, 없으면 null), created_at
   - 위도·경도는 응답할 때 `ST_Y`·`ST_X`로 꺼내서 `latitude`, `longitude`로 돌려준다.
   - geom에는 공간 인덱스(GIST)를 만든다.
   - 초기 데이터는 `server/db/seed.sql`로 넣는다 (실제 지명 기반 예시 사이트 5~8개).
+- `access_points`: id(원본 일련번호), name, park, district, address, location_note, status, usage_period, base_date, geom(`geography(Point, 4326)`, GIST 인덱스)
+  - 스키마는 `server/db/schema.sql`에 있고, 데이터는 `data/scripts/load_access_points.py`가 넣는다(seed.sql에 없음).
 - `presets`: id, name, state(JSON), created_at
 
 ## 규칙

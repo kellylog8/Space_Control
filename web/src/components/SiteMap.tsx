@@ -30,6 +30,7 @@ import {
   useCesium,
   Viewer,
 } from "resium";
+import type { AccessPoint } from "../api/accessPoints";
 import type { GeoPoint, Site } from "../api/sites";
 import {
   COLORS,
@@ -42,6 +43,7 @@ import {
   MODEL_PLACEMENTS,
   NEARBY_RADIUS,
 } from "../config/map";
+import { ACCESS_POINT_ID_PREFIX, AccessPointLayer } from "./AccessPointLayer";
 import { MapLayers } from "./MapLayers";
 
 // 비어 있어도 대입한다. 그러지 않으면 Cesium에 들어 있는 데모용 토큰이 쓰인다.
@@ -58,6 +60,7 @@ const LABEL_OFFSET = new Cartesian2(0, -14);
 
 type Props = {
   sites: Site[];
+  accessPoints: AccessPoint[];
   selectedSite: Site | null;
   searchPoint: GeoPoint | null;
   onSelectSite: (site: Site) => void;
@@ -90,6 +93,8 @@ export function SiteMap(props: Props) {
         <MapLayers layers={props.layers} onError={props.onLayerError} />
         <CameraController selectedSite={selectedSite} />
         <ClickHandler {...props} />
+        {/* 교량보다 먼저 그려서, 겹치면 교량 마커가 위에 보이게 한다. */}
+        {props.layers.accessPoints && <AccessPointLayer points={props.accessPoints} />}
         {sites.map((site) => (
           <SiteMarker key={site.id} site={site} selected={site.id === selectedSite?.id} />
         ))}
@@ -196,6 +201,8 @@ function ClickHandler({ sites, onSelectSite, onSearchAround }: Props) {
         onSelectSite(site);
         return;
       }
+      // 나들목을 누르면 아무것도 하지 않는다. 마커를 누른 것을 '빈 곳 클릭(주변 검색)'으로 처리하지 않기 위해서다.
+      if (entityId?.startsWith(ACCESS_POINT_ID_PREFIX)) return;
     }
 
     // 2) 없으면 화면 좌표를 위도·경도로 바꿔 주변을 조회한다.

@@ -22,9 +22,10 @@ export default async function setup() {
 
   const testPool = createTestPool();
   try {
-    await testPool.query("DROP TABLE IF EXISTS sites"); // 매번 같은 상태에서 시작한다.
+    await testPool.query("DROP TABLE IF EXISTS sites, access_points"); // 매번 같은 상태에서 시작한다.
     await testPool.query(await readFile("db/schema.sql", "utf8"));
     await testPool.query(await readFile("db/seed.sql", "utf8"));
+    await testPool.query(await readFile("test/fixtures/access_points.sql", "utf8"));
   } finally {
     await testPool.end();
   }

@@ -23,6 +23,7 @@
   Cesium ion 토큰은 `web/.env`의 `VITE_CESIUM_ION_TOKEN`에서 읽는다. 3D 모델 파일은 `web/public/models/`에 둔다.
 - `unity/SpaceControl/` — Unity 6 (URP), C#, NativeWebSocket. (B단계)
 - `mcp/` — MCP TypeScript SDK로 만든 MCP 서버. 내부에서 server의 REST·WebSocket을 호출한다. (C단계)
+- `data/` — 공간데이터. `raw/`(내려받은 원본), `processed/`(스크립트가 만든 결과), `scripts/`(Python 처리 스크립트). 설명은 `data/README.md`.
 - `docs/protocol.md` — WebSocket 메시지 규격. `docs/api.md` — REST API 명세.
   **모든 코드는 이 문서를 따른다.** 바꿔야 하면 먼저 제안하고 승인받은 뒤 문서와 코드를 함께 고친다.
 - 규격은 엔진과 무관하게 유지한다. `hello.role`은 `panel | web3d | unity | unreal`. 특정 엔진 전용 값을 넣지 않는다.
@@ -34,6 +35,15 @@
 - 서버 로직과 REST API에는 자동 테스트를 함께 작성한다.
 - 3D 조명 값, 프리셋 수치처럼 사용자가 직접 조정할 값은 설정 파일로 분리한다.
 - 단계가 끝날 때 요청받으면 `docs/dev-log.md`에 정리한다: 요청한 것, AI가 만든 것, 사용자가 검증·수정한 것, 해결한 기술적 문제.
+
+## 데이터·Python 스크립트 규칙
+- `data/raw/`의 원본 파일은 수정·덮어쓰기·이름 변경을 하지 않는다. 고칠 값이 있으면 스크립트에서 처리하고, 처리 내용과 근거를 `docs/credits.md`에 적는다.
+- `data/processed/`는 스크립트 결과물이다. 손으로 고치지 않는다.
+- 스크립트는 저장소 맨 위 폴더에서 실행한다: `python data/scripts/load_access_points.py` (DB가 켜져 있어야 한다).
+- Python은 표준 라이브러리만 쓴다. GDAL(`ogr2ogr`)은 `docker-compose.yml`의 `gdal` 서비스(`tools` 프로필)로 실행한다.
+- 스크립트는 여러 번 실행해도 결과가 같아야 한다(임시 테이블 → 한 트랜잭션에서 교체).
+- CSV는 인코딩을 명시해서 읽고(추측하지 않는다), 좌표계와 축 순서(X=경도인지)를 확인한 근거를 남긴다.
+- DB 비밀번호는 `server/.env`에서 읽어 환경변수로만 넘긴다. 명령줄 인자나 로그에 넣지 않는다.
 
 ## 보안
 - API 키와 DB 비밀번호는 `.env`에서만 읽는다. 코드·로그·클라이언트로 보내지 않는다. `.env`는 커밋하지 않고 `.env.example`을 둔다.
@@ -49,3 +59,4 @@
 - 전체: `docker compose up`
 - server: `npm run dev`, `npm test`
 - web: `npm run dev`
+- 나들목 적재: `python data/scripts/load_access_points.py`

@@ -34,3 +34,9 @@ GET {{baseUrl}}/sites/nearby?lat=37.5154&lon=126.9959
 
 ### 위도 범위 초과 → 400 invalid_query
 GET {{baseUrl}}/sites/nearby?lat=100&lon=126.9959&radius=5000
+
+### 한강공원 나들목 목록 (이름순) → 200, 70개 (먼저 python data/scripts/load_access_points.py 실행)
+GET {{baseUrl}}/access-points
+
+### 한강공원 나들목을 GeoJSON으로 → 200, FeatureCollection (좌표는 [경도, 위도])
+GET {{baseUrl}}/access-points.geojson

@@ -24,3 +24,20 @@ ALTER TABLE sites
 
 -- 공간 인덱스. ST_DWithin이 모든 행의 거리를 계산하지 않고 후보만 먼저 추리게 해 준다.
 CREATE INDEX IF NOT EXISTS sites_geom_idx ON sites USING GIST (geom);
+
+-- 한강공원 나들목(접근시설). 데이터는 seed.sql이 아니라 data/scripts/load_access_points.py가 넣는다.
+-- 왜: 원본이 서울시 공공데이터 CSV라서, 좌표 정리와 GDAL 적재 과정을 스크립트로 남겨 다시 실행할 수 있게 한다.
+CREATE TABLE IF NOT EXISTS access_points (
+  id            integer PRIMARY KEY,  -- 원본의 일련번호. 다시 적재해도 같은 나들목은 같은 id를 갖는다.
+  name          text NOT NULL,        -- 시설명
+  park          text NOT NULL,        -- 공원명 (예: 반포한강공원)
+  district      text NOT NULL,        -- 구
+  address       text,                 -- 지번주소
+  location_note text,                 -- 위치특징
+  status        text,                 -- 현상태 (운영중, 공사중)
+  usage_period  text,                 -- 이용기간 (연중, 이용불가 등)
+  base_date     date,                 -- 원본 자료의 기준일
+  geom          geography(Point, 4326) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS access_points_geom_idx ON access_points USING GIST (geom);

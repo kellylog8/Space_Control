@@ -22,7 +22,7 @@ export type NearbySite = Site & { distance: number };
 
 export type GeoPoint = { latitude: number; longitude: number };
 
-async function getJson<T>(url: string, signal: AbortSignal): Promise<T> {
+export async function getJson<T>(url: string, signal: AbortSignal): Promise<T> {
   const res = await fetch(url, { signal });
   // fetch는 400·500 응답에도 에러를 던지지 않으므로 직접 확인한다.
   if (!res.ok) {
