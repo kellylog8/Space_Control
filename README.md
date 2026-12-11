@@ -14,7 +14,7 @@
 | --- | --- |
 | **3D 지형·건물 위 시설물 시각화**<br>Cesium World Terrain과 OSM Buildings 위에 교량을 표시합니다. 지형과 건물은 패널에서 켜고 끌 수 있습니다.<br><br>**시설물 목록·검색**<br>이름으로 찾고, 목록이나 지도 어느 쪽에서 골라도 같은 교량이 선택됩니다. | <img src="docs/images/Bridge_overview.jpg" alt="한강 교량 6개가 표시된 전체 화면" width="520"> |
 | **속성 정보**<br>준공연도, 총길이, 폭, 교량 형식, 관리기관을 보여 줍니다. 공개 자료로 확인하지 못한 값은 "정보 없음"으로 표시합니다.<br><br>**3D Tiles 교량 모델**<br>최적화한 glTF 모델을 상세도 2단계(LOD)의 3D Tiles 1.1 타일셋으로 바꿔, 반포대교 위치에 실제 방향과 길이에 맞춰 놓았습니다. 멀리서는 가벼운 모델을, 가까이 가면 원래 모델을 불러옵니다. | <img src="docs/images/Bridge_detail.jpg" alt="반포대교를 선택해 속성과 3D 모델을 보는 화면" width="520"> |
-| **한강공원 나들목 레이어**<br>서울시 공공데이터 CSV를 Python과 GDAL로 정리해 PostGIS에 넣고, 나들목 70개를 초록색 마름모로 표시합니다. 패널에서 켜고 끌 수 있습니다. | (화면 캡처 예정) |
+| **한강공원 나들목 레이어**<br>서울시 공공데이터 CSV를 Python과 GDAL로 정리해 PostGIS에 넣고, 나들목 70개를 초록색 마름모로 표시합니다. 패널에서 켜고 끌 수 있습니다. | <img src="docs/images/Bridge_access_points.jpg" alt="반포대교 주변 한강공원 나들목을 초록 마름모와 이름표로 표시한 화면" width="520"> |
 | **반경 공간 검색**<br>지도의 빈 곳을 클릭하면 반경 3km 안의 교량을 가까운 순으로 조회합니다. 거리는 PostGIS가 계산합니다. | <img src="docs/images/Bridge_nearby.jpg" alt="클릭한 지점에서 반경 3km 안의 교량을 조회한 화면" width="520"> |
 
 ### GeoJSON API와 QGIS 연동

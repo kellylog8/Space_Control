@@ -48,7 +48,7 @@ export const AccessPointLayer = memo(function AccessPointLayer({ points }: { poi
       />
       <LabelGraphics
         text={point.name}
-        font="500 12px sans-serif"
+        font="600 14px sans-serif"
         style={LabelStyle.FILL_AND_OUTLINE}
         fillColor={LABEL_COLOR}
         outlineColor={Color.BLACK}
